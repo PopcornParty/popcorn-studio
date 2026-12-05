@@ -4,7 +4,17 @@ import { ColorStudio } from './ColorStudio';
 import { GIFEncoder, quantize, applyPalette } from 'gifenc';
 
 interface Layer { id: string; name: string; visible: boolean; opacity: number; blendMode: GlobalCompositeOperation; canvas: HTMLCanvasElement; locked: boolean; }
-interface Project { id: string; name: string; width: number; height: number; layers: { id: string; name: string; visible: boolean; opacity: number; blendMode: string; dataURL: string; locked: boolean }[]; thumbnail: string; updatedAt: number; createdAt: number; }
+interface Project {
+  id: string; name: string; width: number; height: number;
+  layers: { id: string; name: string; visible: boolean; opacity: number; blendMode: string; dataURL: string; locked: boolean }[];
+  thumbnail: string; updatedAt: number; createdAt: number;
+  isAnimation?: boolean;
+  frames?: { id: string; dataURL: string; duration: number }[];
+  fps?: number;
+  onion?: boolean;
+  onionOpacity?: number;
+  currentFrame?: number;
+}
 import { BRUSHES, BRUSH_CATEGORIES, type Brush } from './brushes';
 
 const CATEGORIES = ['All', ...BRUSH_CATEGORIES];
@@ -118,6 +128,13 @@ function App() {
     ctx.clearRect(0, 0, main.width, main.height);
     if (!transparent) { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, main.width, main.height); }
     layers.forEach(l => { if (!l.visible) return; ctx.globalAlpha = l.opacity; ctx.globalCompositeOperation = l.blendMode; ctx.drawImage(l.canvas, 0, 0); });
+    if (animMode && onion && frames.length > 1) {
+      const prev = frames[currentFrame - 1];
+      const next = frames[currentFrame + 1];
+      if (prev) { ctx.globalAlpha = onionOpacity * 0.6; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(prev.canvas, 0, 0); }
+      if (next) { ctx.globalAlpha = onionOpacity * 0.4; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(next.canvas, 0, 0); }
+      ctx.globalAlpha = 1;
+    }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }, [layers, transparent]);
   useEffect(() => { composite(); }, [layers, composite]);
@@ -384,6 +401,25 @@ const onPointerCancel = onPointerUp;
     }));
     if (newLayers.length === 0) newLayers.push(createLayer('Background', p.width, p.height, '#ffffff'));
     setLayers(newLayers); setActiveLayerId(newLayers[0].id); setUndoStack([]); setRedoStack([]);
+    if (p.isAnimation && p.frames && p.frames.length > 0) {
+      const restored = await Promise.all(p.frames.map(fd => new Promise<{id:string;canvas:HTMLCanvasElement;duration:number}>(resolve => {
+        const c = document.createElement('canvas');
+        c.width = p.width; c.height = p.height;
+        const img = new Image();
+        img.onload = () => { c.getContext('2d')!.drawImage(img, 0, 0); resolve({ id: fd.id, canvas: c, duration: fd.duration }); };
+        img.onerror = () => resolve({ id: fd.id, canvas: c, duration: fd.duration });
+        img.src = fd.dataURL;
+      })));
+      setFrames(restored);
+      setAnimMode(true);
+      setCurrentFrame(p.currentFrame || 0);
+      if (p.fps) setFps(p.fps);
+      if (p.onion !== undefined) setOnion(p.onion);
+      if (p.onionOpacity !== undefined) setOnionOpacity(p.onionOpacity);
+    } else {
+      setFrames([]);
+      setAnimMode(false);
+    }
     setView('draw');
     setTimeout(() => { if (canvasRef.current) { canvasRef.current.width = p.width; canvasRef.current.height = p.height; composite(); } }, 50);
   };
@@ -395,7 +431,16 @@ const onPointerCancel = onPointerUp;
     const thumb = document.createElement('canvas'); thumb.width = 300; thumb.height = 200;
     const tctx = thumb.getContext('2d')!; if (!transparent) { tctx.fillStyle = '#fff'; tctx.fillRect(0, 0, 300, 200); }
     tctx.drawImage(canvasRef.current, 0, 0, 300, 200);
-    const proj: Project = { id: currentProjectId.current, name: currentProject?.name || 'Untitled', width: canvasRef.current.width, height: canvasRef.current.height, layers: layerData, thumbnail: thumb.toDataURL(), updatedAt: Date.now(), createdAt: currentProject?.createdAt || Date.now() };
+    const frameData = animMode && frames.length > 0 ? frames.map(f => ({ id: f.id, dataURL: f.canvas.toDataURL(), duration: f.duration })) : undefined;
+    const proj: Project = {
+      id: currentProjectId.current, name: currentProject?.name || 'Untitled',
+      width: canvasRef.current.width, height: canvasRef.current.height,
+      layers: layerData, thumbnail: thumb.toDataURL(),
+      updatedAt: Date.now(), createdAt: currentProject?.createdAt || Date.now(),
+      isAnimation: animMode && frames.length > 0,
+      frames: frameData,
+      fps, onion, onionOpacity, currentFrame
+    };
     await saveProject(proj); setCurrentProject(proj); setSaveStatus('Saved'); refreshProjects();
   };
 
@@ -643,7 +688,16 @@ const mergeDown = () => {
     setCurrentFrame(Math.max(0, idx - 1));
   };
 
-  const exportGIF = async () => {
+  
+  const exportPNGSequence = () => {
+    frames.forEach((f, i) => {
+      const a = document.createElement('a');
+      a.href = f.canvas.toDataURL('image/png');
+      a.download = `frame-${String(i+1).padStart(3,'0')}.png`;
+      a.click();
+    });
+  };
+const exportGIF = async () => {
     if (frames.length === 0) return;
     const encoder = GIFEncoder();
     for (const f of frames) {
@@ -746,7 +800,7 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
           {animMode && <>
             <button onClick={addFrame}>+ Frame</button>
             <button onClick={() => setPlaying(p => !p)}>{playing ? 'Pause' : 'Play'}</button>
-            <button onClick={exportGIF}>Export GIF</button>
+            <button onClick={exportGIF}>Export GIF</button><button onClick={exportPNGSequence}>PNG Seq</button>
             <label style={{ fontSize: 12 }}>FPS <input type="number" value={fps} onChange={e => setFps(+e.target.value)} style={{ width: 40 }} /></label>
             <label style={{ fontSize: 12 }}><input type="checkbox" checked={loop} onChange={e => setLoop(e.target.checked)} /> Loop</label>
             <label style={{ fontSize: 12 }}><input type="checkbox" checked={onion} onChange={e => setOnion(e.target.checked)} /> Onion</label>
@@ -868,12 +922,15 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
         {animMode && (
           <div className="bottom-sheet open" style={{ zIndex: 120, maxHeight: '40vh' }}>
             <div className="sheet-handle" />
-            <div className="panel-header">Timeline ({frames.length} frames) <button className="icon-btn" onClick={() => setAnimMode(false)}>X</button></div>
+            <div className="panel-header">Timeline ({frames.length} frames)
+              <button className="icon-btn" onClick={() => currentFrame > 0 && selectFrame(currentFrame - 1)}>Prev</button>
+              <button className="icon-btn" onClick={() => currentFrame < frames.length - 1 && selectFrame(currentFrame + 1)}>Next</button> <button className="icon-btn" onClick={() => setAnimMode(false)}>X</button></div>
             <div style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: 10, alignItems: 'center' }}>
               {frames.map((f, i) => (
                 <div key={f.id} style={{ textAlign: 'center', cursor: 'pointer', border: i === currentFrame ? '2px solid #ff6b35' : '1px solid #444', borderRadius: 6, padding: 4 }} onClick={() => selectFrame(i)}>
                   <canvas width={64} height={48} ref={el => { if (el) { const c = el.getContext('2d')!; c.clearRect(0,0,64,48); c.drawImage(f.canvas, 0, 0, 64, 48); } }} style={{ background: '#fff' }} />
                   <div style={{ fontSize: 10 }}>{i+1}</div>
+                  <input type="number" value={f.duration} onClick={e => e.stopPropagation()} onChange={e => setFrames(prev => prev.map((fr, j) => j === i ? { ...fr, duration: +e.target.value } : fr))} style={{ width: 48, fontSize: 10 }} />
                   <button className="icon-btn" onClick={e => { e.stopPropagation(); duplicateFrame(i); }}>Dup</button>
                   <button className="icon-btn" onClick={e => { e.stopPropagation(); deleteFrame(i); }}>Del</button>
                 </div>
