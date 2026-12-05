@@ -4,14 +4,18 @@ Professional browser-based digital art application inspired by Procreate.
 
 ## Features
 
-- Freehand drawing with brush, eraser, fill, color picker
-- Multiple layers with opacity, blend modes, visibility
+- **200 distinct brushes** across 10 categories (Pencils, Inking, Painting, Watercolour, Airbrush, Charcoal & Pastel, Textures, Nature & Particles, Comic & FX, Blending Tools)
+- Extensible brush engine with type-specific rendering (grain, soft gradients, particles, calligraphy, etc.)
+- Editable brush settings: size, opacity, spacing, hardness, scatter, rotation, flow
+- Brush previews, search, categories, favourites
+- Professional layer system: create, rename, delete, duplicate, lock, visibility, opacity, blend modes (Normal/Multiply/Screen/Overlay/Darken/Lighten/etc.), merge down/visible, thumbnails
 - Undo/Redo
-- Project gallery with IndexedDB local storage
-- Export to PNG and JPG
-- Responsive design for desktop and mobile
+- Full ColorStudio (HSV/SV square, harmony, palettes, eyedropper)
+- Project gallery with IndexedDB
+- Export to PNG/JPG
+- Responsive mobile-first UI with bottom sheets, safe areas, large touch targets
+- Zoom (wheel + buttons), fit canvas
 - PWA support
-- Zoom with mouse wheel
 - Dark professional interface
 
 ## Development
@@ -21,22 +25,17 @@ npm install
 npm run dev
 ```
 
-## Build
+## Build & Deploy
 
-```bash
-npm run build
-```
-
-## Deployment
-
-Hosted on GitHub Pages or similar free static hosting.
+Hosted on GitHub Pages. Push to main triggers automatic build and deploy.
 
 ## Known Limitations
 
-- Brush library is basic (size, opacity, color, type selection)
-- Animation and advanced tools are partial
-- Cloud sync not implemented (local only)
-- Pressure sensitivity depends on browser support
+- Multi-touch pinch-zoom / two-finger rotate is partial (CSS transform + wheel supported)
+- Layer reorder is currently via array order (drag-and-drop coming)
+- Selection/transform tools, full animation timeline, and time-lapse recording are not yet implemented
+- Brush uniqueness is based on type + parameter variation with distinct rendering paths; not every brush has a completely unique shader
+- Pressure sensitivity depends on browser/stylus support
 - Large canvases may have performance limits
 
-This is a functional core implementation of a digital art studio.
+This is a functional professional core with a real 200-brush library and working layer system.
