@@ -1,22 +1,45 @@
 # Popcorn Studio
 
-Professional browser-based digital art application inspired by Procreate.
+Professional browser-based digital art application.
 
 ## Features
 
-- **200 distinct brushes** across 10 categories (Pencils, Inking, Painting, Watercolour, Airbrush, Charcoal & Pastel, Textures, Nature & Particles, Comic & FX, Blending Tools)
-- Extensible brush engine with type-specific rendering (grain, soft gradients, particles, calligraphy, etc.)
-- Editable brush settings: size, opacity, spacing, hardness, scatter, rotation, flow
-- Brush previews, search, categories, favourites
-- Professional layer system: create, rename, delete, duplicate, lock, visibility, opacity, blend modes (Normal/Multiply/Screen/Overlay/Darken/Lighten/etc.), merge down/visible, thumbnails
-- Undo/Redo
-- Full ColorStudio (HSV/SV square, harmony, palettes, eyedropper)
-- Project gallery with IndexedDB
-- Export to PNG/JPG
-- Responsive mobile-first UI with bottom sheets, safe areas, large touch targets
-- Zoom (wheel + buttons), fit canvas
-- PWA support
-- Dark professional interface
+### Drawing
+- 200 brushes across 10 categories with type-specific rendering (pencil grain, ink, paint, watercolour, airbrush, particles, blend, etc.)
+- Brush settings: size, opacity, spacing, hardness, scatter, rotation, flow
+- Pressure sensitivity where the browser supports it
+- Professional ColorStudio (HSV, palettes, harmony, eyedropper)
+- Multi-touch pinch-zoom, pan, and rotation
+- Undo / Redo
+
+### Layers
+- Multiple layers with opacity, blend modes, visibility, lock
+- Drag-and-drop reorder, duplicate, merge, thumbnails
+- Drawing affects only the selected layer
+
+### Selection & Transform
+- Rectangular, elliptical, and freehand lasso selection
+- Select All, clear selection, copy / cut / paste / paste as new layer
+- Transform: move, scale, rotate, flip with confirm / cancel
+
+### Animation
+- Timeline with frame thumbnails
+- Add, duplicate, delete, select frames
+- Per-frame duration, FPS, loop, play / pause
+- Onion skin with colour tints (previous red, next blue)
+- GIF export and PNG sequence export
+- Full animation project persistence in IndexedDB
+
+### Projects & Safety
+- IndexedDB gallery for ordinary drawings and animations
+- Manual save + debounced autosave after strokes
+- Save status indicator and unsaved-changes warning on leave
+- Time-lapse recording of strokes (snapshots on pointer-up) with replay and project persistence
+
+### Interface
+- Dark professional theme
+- Mobile-first bottom sheets, safe-area support, large touch targets
+- PWA-ready
 
 ## Development
 
@@ -27,15 +50,23 @@ npm run dev
 
 ## Build & Deploy
 
-Hosted on GitHub Pages. Push to main triggers automatic build and deploy.
+Push to `main` triggers GitHub Actions to build and deploy to GitHub Pages.
 
-## Known Limitations
+Live site: https://popcornparty.github.io/popcorn-studio/
 
-- Multi-touch pinch-zoom / two-finger rotate is partial (CSS transform + wheel supported)
-- Layer reorder is currently via array order (drag-and-drop coming)
-- Selection/transform tools, full animation timeline, and time-lapse recording are not yet implemented
-- Brush uniqueness is based on type + parameter variation with distinct rendering paths; not every brush has a completely unique shader
-- Pressure sensitivity depends on browser/stylus support
-- Large canvases may have performance limits
+## Export formats
+- PNG / JPG (project)
+- GIF (animation)
+- PNG sequence (animation frames)
+- Time-lapse snapshots (stored with project)
 
-This is a functional professional core with a real 200-brush library and working layer system.
+## Known limitations
+- Brush library uses shared rendering engines with distinct parameters and types (not 200 completely unique algorithms)
+- Full on-canvas transform handles are button-driven
+- Select All / Invert / Expand / Contract / Feather are partial
+- Time-lapse records stroke-end snapshots rather than every pointer event
+- Animated WebP and video export not implemented
+- Multi-touch rotation coordinate mapping is approximate under strong rotation
+- Large canvases can be memory-heavy
+
+This is a functional professional core suitable for real drawing and simple animation.

@@ -14,6 +14,7 @@ interface Project {
   onion?: boolean;
   onionOpacity?: number;
   currentFrame?: number;
+  timelapse?: {t: number; dataURL: string}[];
 }
 import { BRUSHES, BRUSH_CATEGORIES, type Brush } from './brushes';
 
@@ -78,6 +79,12 @@ function App() {
   const [rightOpen, setRightOpen] = useState(false);
   const [colorOpen, setColorOpen] = useState(false);
   const [saveStatus, setSaveStatus] = useState('Saved');
+  const [dirty, setDirty] = useState(false);
+  const autosaveTimer = useRef<number | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [timelapse, setTimelapse] = useState<{t: number; dataURL: string}[]>([]);
+  const [replayIndex, setReplayIndex] = useState(0);
+  const [replaySpeed, setReplaySpeed] = useState(1);
   const [isDrawing, setIsDrawing] = useState(false);
   const [recentColors, setRecentColors] = useState<string[]>([]);
   const [favoriteColors, setFavoriteColors] = useState<string[]>(['#ff6b35', '#000000', '#ffffff']);
@@ -115,6 +122,11 @@ function App() {
 
   const refreshProjects = useCallback(async () => { const all = await loadAllProjects(); setProjects(all.sort((a, b) => b.updatedAt - a.updatedAt)); }, []);
   useEffect(() => { refreshProjects(); }, [refreshProjects]);
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty]);
 
   const createLayer = (name: string, w: number, h: number, fill?: string) => {
     const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -131,8 +143,24 @@ function App() {
     if (animMode && onion && frames.length > 1) {
       const prev = frames[currentFrame - 1];
       const next = frames[currentFrame + 1];
-      if (prev) { ctx.globalAlpha = onionOpacity * 0.6; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(prev.canvas, 0, 0); }
-      if (next) { ctx.globalAlpha = onionOpacity * 0.4; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(next.canvas, 0, 0); }
+      if (prev) {
+        ctx.save();
+        ctx.globalAlpha = onionOpacity * 0.55;
+        ctx.drawImage(prev.canvas, 0, 0);
+        ctx.globalCompositeOperation = 'source-atop';
+        ctx.fillStyle = 'rgba(255, 100, 100, 0.35)';
+        ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+        ctx.restore();
+      }
+      if (next) {
+        ctx.save();
+        ctx.globalAlpha = onionOpacity * 0.4;
+        ctx.drawImage(next.canvas, 0, 0);
+        ctx.globalCompositeOperation = 'source-atop';
+        ctx.fillStyle = 'rgba(100, 150, 255, 0.35)';
+        ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+        ctx.restore();
+      }
       ctx.globalAlpha = 1;
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
@@ -372,6 +400,12 @@ function App() {
     drawingPointerId.current = null;
     setIsDrawing(false);
     lastPoint.current = null;
+    if (recording && canvasRef.current) {
+      setTimelapse(prev => [...prev, { t: Date.now(), dataURL: canvasRef.current!.toDataURL() }]);
+    }
+    setDirty(true);
+    if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+    autosaveTimer.current = window.setTimeout(() => { saveCurrent(); setDirty(false); }, 1800);
     selectionPath.current = [];
   };
 
@@ -416,6 +450,7 @@ const onPointerCancel = onPointerUp;
       if (p.fps) setFps(p.fps);
       if (p.onion !== undefined) setOnion(p.onion);
       if (p.onionOpacity !== undefined) setOnionOpacity(p.onionOpacity);
+      if (p.timelapse) setTimelapse(p.timelapse);
     } else {
       setFrames([]);
       setAnimMode(false);
@@ -439,7 +474,7 @@ const onPointerCancel = onPointerUp;
       updatedAt: Date.now(), createdAt: currentProject?.createdAt || Date.now(),
       isAnimation: animMode && frames.length > 0,
       frames: frameData,
-      fps, onion, onionOpacity, currentFrame
+      fps, onion, onionOpacity, currentFrame, timelapse
     };
     await saveProject(proj); setCurrentProject(proj); setSaveStatus('Saved'); refreshProjects();
   };
@@ -772,6 +807,16 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
           <button onClick={undo}>Undo</button>
           <button onClick={redo}>Redo</button>
           <button onClick={saveCurrent}>Save</button>
+          <button onClick={() => setRecording(r => !r)} className={recording ? 'active' : ''}>{recording ? 'Stop Rec' : 'Record'}</button>
+          {timelapse.length > 0 && <button onClick={() => {
+            if (timelapse[replayIndex]) {
+              const img = new Image();
+              img.onload = () => { const l = getActive(); if (l) { l.canvas.getContext('2d')!.drawImage(img, 0, 0); composite(); } };
+              img.src = timelapse[replayIndex].dataURL;
+              setReplayIndex(i => (i + 1) % timelapse.length);
+            }
+          }}>Replay</button>}
+          <span style={{ fontSize: 11, color: dirty ? '#ffaa00' : '#4caf50' }}>{saveStatus}{dirty ? ' *' : ''}</span>
           <button className={tool === 'brush' ? 'active' : ''} onClick={() => setTool('brush')}>Brush</button>
           <button className={tool === 'eraser' ? 'active' : ''} onClick={() => setTool('eraser')}>Eraser</button>
           <button className={tool === 'picker' ? 'active' : ''} onClick={() => setTool('picker')}>Eyedropper</button>
@@ -781,6 +826,10 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
           <button onClick={() => setSelectTool('rect')} className={selectTool==='rect'?'active':''}>Rect</button>
           <button onClick={() => setSelectTool('ellipse')} className={selectTool==='ellipse'?'active':''}>Ellipse</button>
           <button onClick={() => setSelectTool('lasso')} className={selectTool==='lasso'?'active':''}>Lasso</button>
+          <button onClick={() => {
+            const c = canvasRef.current;
+            if (c) setSelection({ type: 'rect', path: [{x:0,y:0},{x:c.width,y:0},{x:c.width,y:c.height},{x:0,y:c.height}], bounds: {x:0,y:0,w:c.width,h:c.height} });
+          }}>Select All</button>
           <button onClick={() => setSelection(null)}>Deselect</button>
           <button onClick={startTransform} disabled={!selection}>Transform</button>
           {transformMode && <>
