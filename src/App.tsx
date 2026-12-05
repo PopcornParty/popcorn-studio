@@ -75,7 +75,14 @@ function App() {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [rotation, setRotation] = useState(0);
-  const pointers = useRef<Map<number, {x:number,y:number}>>(new Map());
+  const pointers = useRef<Map<number, {x: number; y: number}>>(new Map());
+  const gestureStart = useRef<{ dist: number; angle: number; mid: {x:number;y:number}; zoom: number; rot: number; pan: {x:number;y:number} } | null>(null);
+  const isGesturing = useRef(false);
+  const selectionPath = useRef<{x:number;y:number}[]>([]);
+  const [selection, setSelection] = useState<{type: 'rect'|'ellipse'|'lasso'; path: {x:number;y:number}[]; bounds?: {x:number;y:number;w:number;h:number}} | null>(null);
+  const [selectTool, setSelectTool] = useState<'none'|'rect'|'ellipse'|'lasso'>('none');
+  const [dragLayerId, setDragLayerId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const lastPoint = useRef<{ x: number; y: number } | null>(null);
   const currentProjectId = useRef<string | null>(null);
@@ -116,12 +123,7 @@ function App() {
     const img = new Image(); img.onload = () => { const ctx = layer.canvas.getContext('2d')!; ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height); ctx.drawImage(img, 0, 0); composite(); }; img.src = nextData;
   };
 
-  const getCoords = (e: React.PointerEvent | PointerEvent) => {
-    const c = canvasRef.current!; const r = c.getBoundingClientRect();
-    return { x: (e.clientX - r.left) * (c.width / r.width), y: (e.clientY - r.top) * (c.height / r.height), pressure: (e as PointerEvent).pressure || 0.5 };
-  };
-
-    const drawStamp = (ctx: CanvasRenderingContext2D, x: number, y: number, brush: Brush, size: number, op: number, col: string, pressure = 0.5) => {
+  const drawStamp = (ctx: CanvasRenderingContext2D, x: number, y: number, brush: Brush, size: number, op: number, col: string, pressure = 0.5) => {
     const pSize = size * (0.35 + pressure * 0.65);
     const pOp = Math.min(1, op * (0.4 + pressure * 0.6) * (brush.flow || 1));
     ctx.save();
@@ -164,7 +166,6 @@ function App() {
       ctx.arc(x, y, s / 2, 0, Math.PI * 2);
       ctx.fill();
       if (type === 'watercolor' || type === 'paint') {
-        // extra soft edges
         ctx.globalAlpha *= 0.4;
         ctx.beginPath();
         ctx.arc(x, y, s * 0.7, 0, Math.PI * 2);
@@ -181,7 +182,6 @@ function App() {
         ctx.fill();
       }
     } else if (type === 'blend') {
-      // soft smudge-like
       const g = ctx.createRadialGradient(x, y, 0, x, y, s / 2);
       g.addColorStop(0, 'rgba(255,255,255,0.3)');
       g.addColorStop(1, 'transparent');
@@ -198,10 +198,56 @@ function App() {
     ctx.restore();
   };
 
-const onPointerDown = (e: React.PointerEvent) => {
+    const getCoords = (e: React.PointerEvent | PointerEvent) => {
+    const c = canvasRef.current!;
+    const r = c.getBoundingClientRect();
+    // Account for CSS transform (scale + translate; rotation approximated via rect)
+    const scaleX = c.width / r.width;
+    const scaleY = c.height / r.height;
+    return {
+      x: (e.clientX - r.left) * scaleX,
+      y: (e.clientY - r.top) * scaleY,
+      pressure: (e as PointerEvent).pressure || 0.5
+    };
+  };
+
+  const updateGesture = () => {
+    const pts = Array.from(pointers.current.values());
+    if (pts.length < 2 || !gestureStart.current) return;
+    const a = pts[0], b = pts[1];
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const dist = Math.hypot(b.x - a.x, b.y - a.y);
+    const angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+    const start = gestureStart.current;
+    const scale = dist / start.dist;
+    const dAngle = angle - start.angle;
+    const dMidX = mid.x - start.mid.x;
+    const dMidY = mid.y - start.mid.y;
+    setZoom(Math.min(6, Math.max(0.15, start.zoom * scale)));
+    setRotation(start.rot + dAngle);
+    setPan({ x: start.pan.x + dMidX, y: start.pan.y + dMidY });
+  };
+
+  const onPointerDown = (e: React.PointerEvent) => {
     e.preventDefault();
     const canvas = canvasRef.current!;
     canvas.setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size >= 2) {
+      isGesturing.current = true;
+      setIsDrawing(false);
+      lastPoint.current = null;
+      const pts = Array.from(pointers.current.values());
+      const a = pts[0], b = pts[1];
+      gestureStart.current = {
+        dist: Math.hypot(b.x - a.x, b.y - a.y) || 1,
+        angle: Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI,
+        mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+        zoom, rot: rotation, pan: { ...pan }
+      };
+      return;
+    }
+    if (isGesturing.current) return;
     drawingPointerId.current = e.pointerId;
     if (tool === 'picker') {
       const { x, y } = getCoords(e);
@@ -209,6 +255,12 @@ const onPointerDown = (e: React.PointerEvent) => {
       const px = ctx.getImageData(Math.floor(x), Math.floor(y), 1, 1).data;
       const hex = '#' + [px[0], px[1], px[2]].map(v => v.toString(16).padStart(2, '0')).join('');
       setColor(hex); setRecentColors(prev => [hex, ...prev.filter(c => c !== hex)].slice(0, 12)); setTool('brush'); return;
+    }
+    if (selectTool !== 'none') {
+      const { x, y } = getCoords(e);
+      selectionPath.current = [{ x, y }];
+      setIsDrawing(true);
+      return;
     }
     pushUndo();
     setIsDrawing(true);
@@ -220,7 +272,20 @@ const onPointerDown = (e: React.PointerEvent) => {
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
-    if (!isDrawing || drawingPointerId.current !== e.pointerId) return;
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size >= 2 && isGesturing.current) {
+      updateGesture();
+      return;
+    }
+    if (isGesturing.current || !isDrawing) return;
+    if (selectTool !== 'none') {
+      const { x, y } = getCoords(e);
+      selectionPath.current.push({ x, y });
+      setSelection({ type: selectTool, path: [...selectionPath.current] });
+      return;
+    }
+    if (drawingPointerId.current !== e.pointerId) return;
     const layer = getActive(); if (!layer || layer.locked || !lastPoint.current) return;
     const { x, y, pressure } = getCoords(e);
     const dx = x - lastPoint.current.x, dy = y - lastPoint.current.y;
@@ -232,14 +297,33 @@ const onPointerDown = (e: React.PointerEvent) => {
       const t = i / steps;
       drawStamp(ctx, lastPoint.current.x + dx * t, lastPoint.current.y + dy * t, { ...selectedBrush, hardness: brushHardness, scatter: brushScatter, rotation: brushRotation, flow: brushFlow }, brushSize, opacity, color, pressure);
     }
-    lastPoint.current = { x, y }; composite();
+    lastPoint.current = { x, y };
+    composite();
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
-    if (canvasRef.current && drawingPointerId.current === e.pointerId) { try { canvasRef.current.releasePointerCapture(e.pointerId); } catch {} }
-    drawingPointerId.current = null; setIsDrawing(false); lastPoint.current = null;
+    pointers.current.delete(e.pointerId);
+    if (canvasRef.current) { try { canvasRef.current.releasePointerCapture(e.pointerId); } catch {} }
+    if (pointers.current.size < 2) {
+      isGesturing.current = false;
+      gestureStart.current = null;
+    }
+    if (selectTool !== 'none' && selectionPath.current.length > 2) {
+      const path = [...selectionPath.current];
+      const xs = path.map(p => p.x), ys = path.map(p => p.y);
+      setSelection({
+        type: selectTool,
+        path,
+        bounds: { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }
+      });
+    }
+    drawingPointerId.current = null;
+    setIsDrawing(false);
+    lastPoint.current = null;
+    selectionPath.current = [];
   };
-  const onPointerCancel = onPointerUp;
+
+const onPointerCancel = onPointerUp;
 
   const startNewProject = () => {
     const id = crypto.randomUUID();
@@ -304,7 +388,20 @@ const onPointerDown = (e: React.PointerEvent) => {
     pushUndo();
   };
 
-  const mergeDown = () => {
+  
+  const reorderLayers = (fromId: string, toId: string) => {
+    if (fromId === toId) return;
+    const fromIdx = layers.findIndex(l => l.id === fromId);
+    const toIdx = layers.findIndex(l => l.id === toId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const next = [...layers];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    setLayers(next);
+    pushUndo();
+    composite();
+  };
+const mergeDown = () => {
     const idx = layers.findIndex(l => l.id === activeLayerId);
     if (idx <= 0) return;
     const upper = layers[idx];
@@ -408,7 +505,14 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
           <button className={tool === 'picker' ? 'active' : ''} onClick={() => setTool('picker')}>Eyedropper</button>
           <button onClick={() => setLeftOpen(true)}>Brushes</button>
           <button onClick={() => setRightOpen(true)}>Layers</button>
-          <button onClick={fitCanvas}>Fit</button><button onClick={() => setZoom(z => Math.min(5, z*1.2))}>+</button><button onClick={() => setZoom(z => Math.max(0.2, z/1.2))}>-</button><button onClick={() => setColorOpen(true)} style={{ background: color, width: 28, height: 28, borderRadius: 6, border: '1px solid #555' }} />
+          <button onClick={() => setSelectTool('none')}>Brush</button>
+          <button onClick={() => setSelectTool('rect')} className={selectTool==='rect'?'active':''}>Rect</button>
+          <button onClick={() => setSelectTool('ellipse')} className={selectTool==='ellipse'?'active':''}>Ellipse</button>
+          <button onClick={() => setSelectTool('lasso')} className={selectTool==='lasso'?'active':''}>Lasso</button>
+          <button onClick={() => setSelection(null)}>Deselect</button><button onClick={() => { if (selection && selection.bounds) { const l = getActive(); if (l) { const ctx = l.canvas.getContext("2d")!; ctx.clearRect(selection.bounds.x, selection.bounds.y, selection.bounds.w, selection.bounds.h); composite(); pushUndo(); } } }}>Clear Sel</button>
+          <button onClick={fitCanvas}>Fit</button>
+          <button onClick={() => { setZoom(1); setPan({x:0,y:0}); }}>Reset Zoom</button>
+          <button onClick={() => setRotation(0)}>Reset Rot</button><button onClick={() => setZoom(z => Math.min(5, z*1.2))}>+</button><button onClick={() => setZoom(z => Math.max(0.2, z/1.2))}>-</button><button onClick={() => setColorOpen(true)} style={{ background: color, width: 28, height: 28, borderRadius: 6, border: '1px solid #555' }} />
           <span style={{ marginLeft: 'auto', fontSize: 12, color: '#aaa' }}>{saveStatus}</span>
         </div>
         <div className="main-area">
@@ -451,14 +555,26 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
             </div>
           </div>
           <div className="canvas-wrap">
+            <div style={{ position: 'relative', display: 'inline-block' }}>
             <canvas ref={canvasRef} className="drawing-canvas" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom}) rotate(${rotation}deg)`, transformOrigin: 'center' }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onWheel={onWheel} />
+              {selection && selection.path.length > 1 && (
+                <svg style={{ position: 'absolute', inset: 0, pointerEvents: 'none', width: '100%', height: '100%' }} viewBox={`0 0 ${canvasRef.current?.width || 1} ${canvasRef.current?.height || 1}`}>
+                  <path d={`M ${selection.path.map(p => `${p.x},${p.y}`).join(' L ')} Z`} fill="none" stroke="#ff6b35" strokeWidth="2" strokeDasharray="6 4" />
+                </svg>
+              )}
+            </div>
           </div>
           <div className={`side-panel right ${rightOpen ? 'mobile-open' : ''}`}>
             <div className="panel-header">Layers <button className="icon-btn" onClick={() => setRightOpen(false)}>X</button></div>
             <div className="panel-content">
               <button className="btn-secondary" style={{ width: '100%', marginBottom: 10 }} onClick={() => { const l = createLayer('Layer ' + (layers.length + 1), canvasRef.current?.width || 1024, canvasRef.current?.height || 1024); setLayers(prev => [...prev, l]); setActiveLayerId(l.id); }}>+ Add Layer</button>
               {[...layers].reverse().map(l => (
-                <div key={l.id} className={`layer-item ${l.id === activeLayerId ? 'selected' : ''}`} onClick={() => setActiveLayerId(l.id)}>
+                <div key={l.id} className={`layer-item ${l.id === activeLayerId ? 'selected' : ''} ${dragOverId === l.id ? 'drag-over' : ''}`}
+                  onClick={() => setActiveLayerId(l.id)}
+                  onPointerDown={e => { e.stopPropagation(); setDragLayerId(l.id); }}
+                  onPointerEnter={() => dragLayerId && setDragOverId(l.id)}
+                  onPointerUp={e => { e.stopPropagation(); if (dragLayerId && dragLayerId !== l.id) reorderLayers(dragLayerId, l.id); setDragLayerId(null); setDragOverId(null); }}
+                  style={{ touchAction: 'none' }}>
                   <canvas width={32} height={32} ref={el => { if (el) { const c = el.getContext('2d')!; c.clearRect(0,0,32,32); c.drawImage(l.canvas, 0, 0, 32, 32); } }} style={{ borderRadius: 4, border: '1px solid #444', background: '#fff' }} />
                   <span style={{ flex: 1 }} onDoubleClick={() => { const n = prompt('Rename layer', l.name); if (n) setLayers(prev => prev.map(x => x.id === l.id ? { ...x, name: n } : x)); }}>{l.name}{l.locked ? ' 🔒' : ''}</span>
                   <button className="icon-btn" onClick={e => { e.stopPropagation(); setLayers(prev => prev.map(x => x.id === l.id ? { ...x, visible: !x.visible } : x)); }}>{l.visible ? '👁' : '🚫'}</button>
