@@ -81,6 +81,15 @@ function App() {
   const selectionPath = useRef<{x:number;y:number}[]>([]);
   const [selection, setSelection] = useState<{type: 'rect'|'ellipse'|'lasso'; path: {x:number;y:number}[]; bounds?: {x:number;y:number;w:number;h:number}} | null>(null);
   const [selectTool, setSelectTool] = useState<'none'|'rect'|'ellipse'|'lasso'>('none');
+  const [transformMode, setTransformMode] = useState(false);
+  const [transformState, setTransformState] = useState({ x: 0, y: 0, scaleX: 1, scaleY: 1, rot: 0, flipH: false, flipV: false });
+  const transformCanvas = useRef<HTMLCanvasElement | null>(null);
+  const originalPixels = useRef<ImageData | null>(null);
+  const clipboard = useRef<HTMLCanvasElement | null>(null);
+  const [animMode, setAnimMode] = useState(false);
+  const [frames, setFrames] = useState<{id: string; canvas: HTMLCanvasElement; duration: number}[]>([]);
+  const [currentFrame, setCurrentFrame] = useState(0);
+  const [playing, setPlaying] = useState(false);
   const [dragLayerId, setDragLayerId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -445,6 +454,122 @@ const mergeDown = () => {
     const delta = e.deltaY > 0 ? 0.9 : 1.1;
     setZoom(z => Math.min(5, Math.max(0.2, z * delta)));
   };
+
+  const extractSelection = () => {
+    const layer = getActive();
+    if (!layer || !selection?.bounds) return null;
+    const b = selection.bounds;
+    const src = layer.canvas.getContext('2d')!;
+    const tmp = document.createElement('canvas');
+    tmp.width = Math.max(1, Math.ceil(b.w));
+    tmp.height = Math.max(1, Math.ceil(b.h));
+    const tctx = tmp.getContext('2d')!;
+    tctx.drawImage(layer.canvas, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
+    // Apply mask for ellipse/lasso
+    if (selection.type === 'ellipse' || selection.type === 'lasso') {
+      tctx.globalCompositeOperation = 'destination-in';
+      tctx.fillStyle = '#000';
+      if (selection.type === 'ellipse') {
+        tctx.beginPath();
+        tctx.ellipse(b.w/2, b.h/2, b.w/2, b.h/2, 0, 0, Math.PI*2);
+        tctx.fill();
+      } else {
+        tctx.beginPath();
+        selection.path.forEach((pt, i) => {
+          const lx = pt.x - b.x, ly = pt.y - b.y;
+          if (i === 0) tctx.moveTo(lx, ly); else tctx.lineTo(lx, ly);
+        });
+        tctx.closePath();
+        tctx.fill();
+      }
+    }
+    return tmp;
+  };
+
+  const startTransform = () => {
+    if (!selection?.bounds) return;
+    const extracted = extractSelection();
+    if (!extracted) return;
+    transformCanvas.current = extracted;
+    const layer = getActive()!;
+    const b = selection.bounds;
+    originalPixels.current = layer.canvas.getContext('2d')!.getImageData(b.x, b.y, b.w, b.h);
+    // Clear original area
+    const ctx = layer.canvas.getContext('2d')!;
+    ctx.clearRect(b.x, b.y, b.w, b.h);
+    setTransformState({ x: b.x, y: b.y, scaleX: 1, scaleY: 1, rot: 0, flipH: false, flipV: false });
+    setTransformMode(true);
+    composite();
+  };
+
+  const applyTransform = () => {
+    if (!transformCanvas.current || !transformMode) return;
+    const layer = getActive();
+    if (!layer) return;
+    pushUndo();
+    const ctx = layer.canvas.getContext('2d')!;
+    const ts = transformState;
+    const w = transformCanvas.current.width * ts.scaleX;
+    const h = transformCanvas.current.height * ts.scaleY;
+    ctx.save();
+    ctx.translate(ts.x + w/2, ts.y + h/2);
+    ctx.rotate(ts.rot * Math.PI / 180);
+    if (ts.flipH) ctx.scale(-1, 1);
+    if (ts.flipV) ctx.scale(1, -1);
+    ctx.drawImage(transformCanvas.current, -w/2, -h/2, w, h);
+    ctx.restore();
+    setTransformMode(false);
+    transformCanvas.current = null;
+    setSelection(null);
+    composite();
+  };
+
+  const cancelTransform = () => {
+    if (!originalPixels.current || !selection?.bounds) { setTransformMode(false); return; }
+    const layer = getActive();
+    if (layer) {
+      const b = selection.bounds;
+      layer.canvas.getContext('2d')!.putImageData(originalPixels.current, b.x, b.y);
+    }
+    setTransformMode(false);
+    transformCanvas.current = null;
+    composite();
+  };
+
+  const copySelection = () => {
+    const extracted = extractSelection();
+    if (extracted) clipboard.current = extracted;
+  };
+
+  const cutSelection = () => {
+    copySelection();
+    if (selection?.bounds) {
+      const layer = getActive();
+      if (layer) {
+        pushUndo();
+        layer.canvas.getContext('2d')!.clearRect(selection.bounds.x, selection.bounds.y, selection.bounds.w, selection.bounds.h);
+        composite();
+      }
+    }
+  };
+
+  const pasteSelection = (asNewLayer = false) => {
+    if (!clipboard.current) return;
+    pushUndo();
+    if (asNewLayer) {
+      const l = createLayer('Pasted', clipboard.current.width, clipboard.current.height);
+      l.canvas.getContext('2d')!.drawImage(clipboard.current, 0, 0);
+      setLayers(prev => [...prev, l]);
+      setActiveLayerId(l.id);
+    } else {
+      const layer = getActive();
+      if (layer) {
+        layer.canvas.getContext('2d')!.drawImage(clipboard.current, 20, 20);
+      }
+    }
+    composite();
+  };
+
 const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category === category) && b.name.toLowerCase().includes(brushSearch.toLowerCase()));
   const filteredProjects = projects.filter(p => p.name.toLowerCase().includes(search.toLowerCase())).sort((a, b) => sortBy === 'name' ? a.name.localeCompare(b.name) : sortBy === 'created' ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt);
   const selectBrush = (b: Brush) => { setSelectedBrush(b); setBrushSize(b.size); setOpacity(b.opacity); setBrushSpacing(b.spacing); setBrushHardness(b.hardness); setBrushScatter(b.scatter); setTool(b.isEraser ? 'eraser' : 'brush'); setLeftOpen(false); };
@@ -509,7 +634,32 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
           <button onClick={() => setSelectTool('rect')} className={selectTool==='rect'?'active':''}>Rect</button>
           <button onClick={() => setSelectTool('ellipse')} className={selectTool==='ellipse'?'active':''}>Ellipse</button>
           <button onClick={() => setSelectTool('lasso')} className={selectTool==='lasso'?'active':''}>Lasso</button>
-          <button onClick={() => setSelection(null)}>Deselect</button><button onClick={() => { if (selection && selection.bounds) { const l = getActive(); if (l) { const ctx = l.canvas.getContext("2d")!; ctx.clearRect(selection.bounds.x, selection.bounds.y, selection.bounds.w, selection.bounds.h); composite(); pushUndo(); } } }}>Clear Sel</button>
+          <button onClick={() => setSelection(null)}>Deselect</button>
+          <button onClick={startTransform} disabled={!selection}>Transform</button>
+          {transformMode && <>
+            <button onClick={() => setTransformState(s => ({...s, scaleX: s.scaleX * 1.1, scaleY: s.scaleY * 1.1}))}>Scale +</button>
+            <button onClick={() => setTransformState(s => ({...s, scaleX: s.scaleX / 1.1, scaleY: s.scaleY / 1.1}))}>Scale -</button>
+            <button onClick={() => setTransformState(s => ({...s, rot: s.rot + 15}))}>Rotate</button>
+            <button onClick={() => setTransformState(s => ({...s, flipH: !s.flipH}))}>Flip H</button>
+            <button onClick={() => setTransformState(s => ({...s, flipV: !s.flipV}))}>Flip V</button>
+            <button onClick={applyTransform}>Confirm</button>
+            <button onClick={cancelTransform}>Cancel</button>
+          </>}
+          <button onClick={copySelection}>Copy</button>
+          <button onClick={cutSelection}>Cut</button>
+          <button onClick={() => pasteSelection(false)}>Paste</button>
+          <button onClick={() => pasteSelection(true)}>Paste Layer</button><button onClick={() => { if (selection && selection.bounds) { const l = getActive(); if (l) { const ctx = l.canvas.getContext("2d")!; ctx.clearRect(selection.bounds.x, selection.bounds.y, selection.bounds.w, selection.bounds.h); composite(); pushUndo(); } } }}>Clear Sel</button>
+          <button onClick={() => setAnimMode(a => !a)} className={animMode ? 'active' : ''}>Anim</button>
+          {animMode && <>
+            <button onClick={() => {
+              const c = document.createElement('canvas');
+              c.width = canvasRef.current?.width || 1024;
+              c.height = canvasRef.current?.height || 1024;
+              if (getActive()) c.getContext('2d')!.drawImage(getActive()!.canvas, 0, 0);
+              setFrames(prev => [...prev, { id: crypto.randomUUID(), canvas: c, duration: 100 }]);
+            }}>+ Frame</button>
+            <button onClick={() => setPlaying(p => !p)}>{playing ? 'Pause' : 'Play'}</button>
+          </>}
           <button onClick={fitCanvas}>Fit</button>
           <button onClick={() => { setZoom(1); setPan({x:0,y:0}); }}>Reset Zoom</button>
           <button onClick={() => setRotation(0)}>Reset Rot</button><button onClick={() => setZoom(z => Math.min(5, z*1.2))}>+</button><button onClick={() => setZoom(z => Math.max(0.2, z/1.2))}>-</button><button onClick={() => setColorOpen(true)} style={{ background: color, width: 28, height: 28, borderRadius: 6, border: '1px solid #555' }} />
@@ -557,6 +707,30 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
           <div className="canvas-wrap">
             <div style={{ position: 'relative', display: 'inline-block' }}>
             <canvas ref={canvasRef} className="drawing-canvas" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom}) rotate(${rotation}deg)`, transformOrigin: 'center' }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onWheel={onWheel} />
+              {transformMode && transformCanvas.current && (
+                <div style={{
+                  position: 'absolute',
+                  left: transformState.x,
+                  top: transformState.y,
+                  width: transformCanvas.current.width * transformState.scaleX,
+                  height: transformCanvas.current.height * transformState.scaleY,
+                  transform: `rotate(${transformState.rot}deg) scaleX(${transformState.flipH ? -1 : 1}) scaleY(${transformState.flipV ? -1 : 1})`,
+                  transformOrigin: 'center',
+                  border: '1px dashed #ff6b35',
+                  pointerEvents: 'auto',
+                  cursor: 'move',
+                  background: `url(${transformCanvas.current.toDataURL()}) center/contain no-repeat`
+                }}
+                onPointerDown={e => { e.stopPropagation(); (e.target as HTMLElement).setPointerCapture(e.pointerId); }}
+                onPointerMove={e => {
+                  if (e.buttons) {
+                    const r = (e.currentTarget as HTMLElement).parentElement!.getBoundingClientRect();
+                    const scale = (canvasRef.current!.width / r.width);
+                    setTransformState(s => ({...s, x: (e.clientX - r.left) * scale - (transformCanvas.current!.width * s.scaleX)/2, y: (e.clientY - r.top) * scale - (transformCanvas.current!.height * s.scaleY)/2 }));
+                  }
+                }}
+                />
+              )}
               {selection && selection.path.length > 1 && (
                 <svg style={{ position: 'absolute', inset: 0, pointerEvents: 'none', width: '100%', height: '100%' }} viewBox={`0 0 ${canvasRef.current?.width || 1} ${canvasRef.current?.height || 1}`}>
                   <path d={`M ${selection.path.map(p => `${p.x},${p.y}`).join(' L ')} Z`} fill="none" stroke="#ff6b35" strokeWidth="2" strokeDasharray="6 4" />
