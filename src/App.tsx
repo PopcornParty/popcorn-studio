@@ -79,6 +79,7 @@ function App() {
   const [rightOpen, setRightOpen] = useState(false);
   const [colorOpen, setColorOpen] = useState(false);
   const [saveStatus, setSaveStatus] = useState('Saved');
+  const [canvasSize, setCanvasSize] = useState({ w: 0, h: 0 });
   const [dirty, setDirty] = useState(false);
   const autosaveTimer = useRef<number | null>(null);
   const [recording, setRecording] = useState(false);
@@ -412,14 +413,17 @@ function App() {
 const onPointerCancel = onPointerUp;
 
   const startNewProject = () => {
+    const w = Math.max(64, Math.min(4096, Math.round(newW) || 1024));
+    const h = Math.max(64, Math.min(4096, Math.round(newH) || 1024));
+    setNewW(w); setNewH(h);
     const id = crypto.randomUUID();
     const bg = transparent ? undefined : newBg;
-    const layer = createLayer('Background', newW, newH, bg);
+    const layer = createLayer('Background', w, h, bg);
     currentProjectId.current = id;
-    setCurrentProject({ id, name: newName || 'Untitled', width: newW, height: newH, layers: [], thumbnail: '', updatedAt: Date.now(), createdAt: Date.now() });
+    setCurrentProject({ id, name: newName || 'Untitled', width: w, height: h, layers: [], thumbnail: '', updatedAt: Date.now(), createdAt: Date.now() });
     setLayers([layer]); setActiveLayerId(layer.id); setUndoStack([]); setRedoStack([]);
     setShowNew(false); setView('draw');
-    setTimeout(() => { if (canvasRef.current) { canvasRef.current.width = newW; canvasRef.current.height = newH; composite(); } }, 50);
+    setTimeout(() => { if (canvasRef.current) { canvasRef.current.width = w; canvasRef.current.height = h; setCanvasSize({ w, h }); composite(); } }, 50);
   };
 
   const openProject = async (p: Project) => {
@@ -456,7 +460,7 @@ const onPointerCancel = onPointerUp;
       setAnimMode(false);
     }
     setView('draw');
-    setTimeout(() => { if (canvasRef.current) { canvasRef.current.width = p.width; canvasRef.current.height = p.height; composite(); } }, 50);
+    setTimeout(() => { if (canvasRef.current) { canvasRef.current.width = p.width; canvasRef.current.height = p.height; setCanvasSize({ w: p.width, h: p.height }); composite(); } }, 50);
   };
 
   const saveCurrent = async () => {
@@ -724,7 +728,15 @@ const mergeDown = () => {
   };
 
   
-  const exportPNGSequence = () => {
+  
+  const exportImage = (type: 'png' | 'jpeg') => {
+    if (!canvasRef.current) return;
+    const a = document.createElement('a');
+    a.href = canvasRef.current.toDataURL(type === 'png' ? 'image/png' : 'image/jpeg', 0.92);
+    a.download = `${currentProject?.name || 'popcorn'}.${type === 'png' ? 'png' : 'jpg'}`;
+    a.click();
+  };
+const exportPNGSequence = () => {
     frames.forEach((f, i) => {
       const a = document.createElement('a');
       a.href = f.canvas.toDataURL('image/png');
@@ -806,7 +818,7 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
           <button onClick={() => { saveCurrent(); setView('home'); }}>Gallery</button>
           <button onClick={undo}>Undo</button>
           <button onClick={redo}>Redo</button>
-          <button onClick={saveCurrent}>Save</button>
+          <button onClick={saveCurrent}>Save</button><button onClick={() => exportImage('png')}>PNG</button><button onClick={() => exportImage('jpeg')}>JPG</button>
           <button onClick={() => setRecording(r => !r)} className={recording ? 'active' : ''}>{recording ? 'Stop Rec' : 'Record'}</button>
           {timelapse.length > 0 && <button onClick={() => {
             if (timelapse[replayIndex]) {
@@ -996,7 +1008,7 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
           <button className="icon-btn" onClick={() => setRightOpen(true)}>Layers</button>
           <button className="icon-btn" onClick={() => setView('home')}>Home</button>
         </div>
-        <div className="status-bar"><span>{canvasRef.current?.width || 0} x {canvasRef.current?.height || 0}</span><span>{selectedBrush.name}</span><span>Tool: {tool}</span><span>Layers: {layers.length}</span></div>
+        <div className="status-bar"><span>{canvasSize.w} x {canvasSize.h}</span><span>{selectedBrush.name}</span><span>Tool: {tool}</span><span>Layers: {layers.length}</span></div>
       </div>
       <ColorStudio color={color} alpha={alpha} onChange={(hex, a) => { setColor(hex); setAlpha(a); setRecentColors(prev => [hex, ...prev.filter(c => c !== hex)].slice(0, 12)); }} onEyedropper={() => { setColorOpen(false); setTool('picker'); }} recent={recentColors} favorites={favoriteColors} onToggleFavorite={(hex) => setFavoriteColors(prev => prev.includes(hex) ? prev.filter(c => c !== hex) : [...prev, hex])} open={colorOpen} onClose={() => setColorOpen(false)} />
     </div>
