@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import './App.css';
 import { ColorStudio } from './ColorStudio';
+import { GIFEncoder, quantize, applyPalette } from 'gifenc';
 
 interface Layer { id: string; name: string; visible: boolean; opacity: number; blendMode: GlobalCompositeOperation; canvas: HTMLCanvasElement; locked: boolean; }
 interface Project { id: string; name: string; width: number; height: number; layers: { id: string; name: string; visible: boolean; opacity: number; blendMode: string; dataURL: string; locked: boolean }[]; thumbnail: string; updatedAt: number; createdAt: number; }
@@ -90,6 +91,11 @@ function App() {
   const [frames, setFrames] = useState<{id: string; canvas: HTMLCanvasElement; duration: number}[]>([]);
   const [currentFrame, setCurrentFrame] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [fps, setFps] = useState(12);
+  const [loop, setLoop] = useState(true);
+  const [onion, setOnion] = useState(false);
+  const [onionOpacity, setOnionOpacity] = useState(0.4);
+  const playRef = useRef<number | null>(null);
   const [dragLayerId, setDragLayerId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -115,6 +121,26 @@ function App() {
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }, [layers, transparent]);
   useEffect(() => { composite(); }, [layers, composite]);
+  useEffect(() => {
+    if (!playing || frames.length === 0) {
+      if (playRef.current) cancelAnimationFrame(playRef.current);
+      return;
+    }
+    let idx = currentFrame;
+    let last = performance.now();
+    const tick = (now: number) => {
+      if (now - last > (frames[idx]?.duration || 100)) {
+        idx = (idx + 1) % frames.length;
+        if (!loop && idx === 0) { setPlaying(false); return; }
+        selectFrame(idx);
+        last = now;
+      }
+      playRef.current = requestAnimationFrame(tick);
+    };
+    playRef.current = requestAnimationFrame(tick);
+    return () => { if (playRef.current) cancelAnimationFrame(playRef.current); };
+  }, [playing, frames, loop]);
+
 
   const getActive = () => layers.find(l => l.id === activeLayerId);
 
@@ -570,6 +596,73 @@ const mergeDown = () => {
     composite();
   };
 
+
+  const selectFrame = (idx: number) => {
+    setCurrentFrame(idx);
+    const f = frames[idx];
+    if (f && canvasRef.current) {
+      const layer = getActive();
+      if (layer) {
+        const ctx = layer.canvas.getContext('2d')!;
+        ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+        ctx.drawImage(f.canvas, 0, 0);
+        composite();
+      }
+    }
+  };
+
+  const addFrame = () => {
+    const c = document.createElement('canvas');
+    c.width = canvasRef.current?.width || 1024;
+    c.height = canvasRef.current?.height || 1024;
+    const layer = getActive();
+    if (layer) c.getContext('2d')!.drawImage(layer.canvas, 0, 0);
+    setFrames(prev => {
+      const next = [...prev, { id: crypto.randomUUID(), canvas: c, duration: Math.round(1000 / fps) }];
+      return next;
+    });
+    setCurrentFrame(frames.length);
+  };
+
+  const duplicateFrame = (idx: number) => {
+    const src = frames[idx];
+    if (!src) return;
+    const c = document.createElement('canvas');
+    c.width = src.canvas.width; c.height = src.canvas.height;
+    c.getContext('2d')!.drawImage(src.canvas, 0, 0);
+    setFrames(prev => {
+      const next = [...prev];
+      next.splice(idx + 1, 0, { id: crypto.randomUUID(), canvas: c, duration: src.duration });
+      return next;
+    });
+  };
+
+  const deleteFrame = (idx: number) => {
+    if (frames.length <= 1) return;
+    setFrames(prev => prev.filter((_, i) => i !== idx));
+    setCurrentFrame(Math.max(0, idx - 1));
+  };
+
+  const exportGIF = async () => {
+    if (frames.length === 0) return;
+    const encoder = GIFEncoder();
+    for (const f of frames) {
+      const ctx = f.canvas.getContext('2d')!;
+      const data = ctx.getImageData(0, 0, f.canvas.width, f.canvas.height).data;
+      const palette = quantize(data, 256);
+      const index = applyPalette(data, palette);
+      encoder.writeFrame(index, f.canvas.width, f.canvas.height, { palette, delay: f.duration });
+    }
+    encoder.finish();
+    const blob = new Blob([encoder.bytes()], { type: 'image/gif' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'popcorn-animation.gif';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
 const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category === category) && b.name.toLowerCase().includes(brushSearch.toLowerCase()));
   const filteredProjects = projects.filter(p => p.name.toLowerCase().includes(search.toLowerCase())).sort((a, b) => sortBy === 'name' ? a.name.localeCompare(b.name) : sortBy === 'created' ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt);
   const selectBrush = (b: Brush) => { setSelectedBrush(b); setBrushSize(b.size); setOpacity(b.opacity); setBrushSpacing(b.spacing); setBrushHardness(b.hardness); setBrushScatter(b.scatter); setTool(b.isEraser ? 'eraser' : 'brush'); setLeftOpen(false); };
@@ -651,14 +744,12 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
           <button onClick={() => pasteSelection(true)}>Paste Layer</button><button onClick={() => { if (selection && selection.bounds) { const l = getActive(); if (l) { const ctx = l.canvas.getContext("2d")!; ctx.clearRect(selection.bounds.x, selection.bounds.y, selection.bounds.w, selection.bounds.h); composite(); pushUndo(); } } }}>Clear Sel</button>
           <button onClick={() => setAnimMode(a => !a)} className={animMode ? 'active' : ''}>Anim</button>
           {animMode && <>
-            <button onClick={() => {
-              const c = document.createElement('canvas');
-              c.width = canvasRef.current?.width || 1024;
-              c.height = canvasRef.current?.height || 1024;
-              if (getActive()) c.getContext('2d')!.drawImage(getActive()!.canvas, 0, 0);
-              setFrames(prev => [...prev, { id: crypto.randomUUID(), canvas: c, duration: 100 }]);
-            }}>+ Frame</button>
+            <button onClick={addFrame}>+ Frame</button>
             <button onClick={() => setPlaying(p => !p)}>{playing ? 'Pause' : 'Play'}</button>
+            <button onClick={exportGIF}>Export GIF</button>
+            <label style={{ fontSize: 12 }}>FPS <input type="number" value={fps} onChange={e => setFps(+e.target.value)} style={{ width: 40 }} /></label>
+            <label style={{ fontSize: 12 }}><input type="checkbox" checked={loop} onChange={e => setLoop(e.target.checked)} /> Loop</label>
+            <label style={{ fontSize: 12 }}><input type="checkbox" checked={onion} onChange={e => setOnion(e.target.checked)} /> Onion</label>
           </>}
           <button onClick={fitCanvas}>Fit</button>
           <button onClick={() => { setZoom(1); setPan({x:0,y:0}); }}>Reset Zoom</button>
@@ -773,7 +864,25 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
             </div>
           </div>
         </div>
-        <div className="mobile-bottom-bar">
+        
+        {animMode && (
+          <div className="bottom-sheet open" style={{ zIndex: 120, maxHeight: '40vh' }}>
+            <div className="sheet-handle" />
+            <div className="panel-header">Timeline ({frames.length} frames) <button className="icon-btn" onClick={() => setAnimMode(false)}>X</button></div>
+            <div style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: 10, alignItems: 'center' }}>
+              {frames.map((f, i) => (
+                <div key={f.id} style={{ textAlign: 'center', cursor: 'pointer', border: i === currentFrame ? '2px solid #ff6b35' : '1px solid #444', borderRadius: 6, padding: 4 }} onClick={() => selectFrame(i)}>
+                  <canvas width={64} height={48} ref={el => { if (el) { const c = el.getContext('2d')!; c.clearRect(0,0,64,48); c.drawImage(f.canvas, 0, 0, 64, 48); } }} style={{ background: '#fff' }} />
+                  <div style={{ fontSize: 10 }}>{i+1}</div>
+                  <button className="icon-btn" onClick={e => { e.stopPropagation(); duplicateFrame(i); }}>Dup</button>
+                  <button className="icon-btn" onClick={e => { e.stopPropagation(); deleteFrame(i); }}>Del</button>
+                </div>
+              ))}
+              {frames.length === 0 && <button className="btn-secondary" onClick={addFrame}>Add first frame</button>}
+            </div>
+          </div>
+        )}
+<div className="mobile-bottom-bar">
           <button className="icon-btn" onClick={() => setLeftOpen(true)}>Brushes</button>
           <button className="icon-btn" onClick={() => setTool('brush')}>Brush</button>
           <button className="icon-btn" onClick={() => setTool('eraser')}>Eraser</button>
