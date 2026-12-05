@@ -70,7 +70,7 @@ export function parseHex(hex: string): [number, number, number] | null {
   return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }
 
-const PALETTES: Record<string, string[]> = {
+const BUILTIN_PALETTES: Record<string, string[]> = {
   Pastel: ['#ffd6e0', '#ffe5d9', '#fff5d6', '#d6f5e0', '#d6e8ff', '#e8d6ff'],
   Neon: ['#ff006e', '#fb5607', '#ffbe0b', '#8338ec', '#3a86ff', '#06d6a0'],
   Earth: ['#8b4513', '#a0522d', '#cd853f', '#deb887', '#f5deb3', '#556b2f'],
@@ -98,6 +98,8 @@ export function ColorStudio({
     return { h, s, v, a: alpha };
   });
   const [hexInput, setHexInput] = useState(color);
+  const [prevColor, setPrevColor] = useState(color);
+  const [customPalette, setCustomPalette] = useState<string[]>([]);
   const svRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
 
@@ -109,6 +111,7 @@ export function ColorStudio({
   }, [color, alpha]);
 
   const apply = (next: HSV) => {
+    setPrevColor(toHex(...hsvToRgb(hsv.h, hsv.s, hsv.v)));
     setHsv(next);
     const [r, g, b] = hsvToRgb(next.h, next.s, next.v);
     const hex = toHex(r, g, b);
@@ -119,10 +122,15 @@ export function ColorStudio({
   const onSvPointer = (e: React.PointerEvent) => {
     const el = svRef.current;
     if (!el) return;
-    const r = el.getBoundingClientRect();
-    const s = clamp((e.clientX - r.left) / r.width);
-    const v = clamp(1 - (e.clientY - r.top) / r.height);
+    const rect = el.getBoundingClientRect();
+    const s = clamp((e.clientX - rect.left) / rect.width);
+    const v = clamp(1 - (e.clientY - rect.top) / rect.height);
     apply({ ...hsv, s, v });
+  };
+
+  const addToCustom = () => {
+    const hex = toHex(...hsvToRgb(hsv.h, hsv.s, hsv.v));
+    setCustomPalette(prev => [hex, ...prev.filter(c => c !== hex)].slice(0, 12));
   };
 
   if (!open) return null;
@@ -134,36 +142,45 @@ export function ColorStudio({
   const triadic = [120, 240].map(d => toHex(...hsvToRgb((hsv.h + d) % 360, hsv.s, hsv.v)));
 
   return (
-    <div className="bottom-sheet open" style={{ zIndex: 300, maxHeight: '85vh' }}>
+    <div className="bottom-sheet open" style={{ zIndex: 300, maxHeight: '90vh', overflow: 'hidden' }}>
       <div className="sheet-handle" />
-      <div className="panel-header">Colour <button className="icon-btn" onClick={onClose}>X</button></div>
-      <div className="panel-content" style={{ padding: 16 }}>
+      <div className="panel-header">Colour Studio <button className="icon-btn" onClick={onClose} style={{ minWidth: 44, minHeight: 44 }}>Close</button></div>
+      <div className="panel-content" style={{ padding: 16, overflowY: 'auto', flex: 1 }}>
+        <div style={{ display: 'flex', gap: 12, marginBottom: 12, alignItems: 'center' }}>
+          <div style={{ textAlign: 'center' }}>
+            <div className="preview-box" style={{ background: prevColor, width: 56, height: 56 }} />
+            <small>Previous</small>
+          </div>
+          <div style={{ textAlign: 'center' }}>
+            <div className="preview-box" style={{ background: `rgba(${r},${g},${b},${hsv.a})`, width: 56, height: 56 }} />
+            <small>Current</small>
+          </div>
+          <button className="btn-secondary" onClick={onEyedropper} style={{ minHeight: 44 }}>Eyedropper</button>
+          <button className="btn-secondary" onClick={() => onToggleFavorite(toHex(r, g, b))} style={{ minHeight: 44 }}>Favourite</button>
+        </div>
         <div
           ref={svRef}
           className="sv-square"
-          style={{ background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${hsv.h},100%,50%))` }}
+          style={{ height: 220, background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${hsv.h},100%,50%))` }}
           onPointerDown={(e) => { dragging.current = true; (e.target as HTMLElement).setPointerCapture(e.pointerId); onSvPointer(e); }}
           onPointerMove={(e) => { if (dragging.current) onSvPointer(e); }}
           onPointerUp={(e) => { dragging.current = false; try { (e.target as HTMLElement).releasePointerCapture(e.pointerId); } catch {} }}
+          onPointerCancel={(e) => { dragging.current = false; try { (e.target as HTMLElement).releasePointerCapture(e.pointerId); } catch {} }}
         >
           <div className="sv-cursor" style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%` }} />
         </div>
         <div className="slider-row"><label>Hue</label><input type="range" min={0} max={360} value={hsv.h} onChange={e => apply({ ...hsv, h: +e.target.value })} /></div>
         <div className="slider-row"><label>Alpha {Math.round(hsv.a * 100)}%</label><input type="range" min={0} max={1} step={0.01} value={hsv.a} onChange={e => apply({ ...hsv, a: +e.target.value })} /></div>
-        <div className="color-preview-row">
-          <div className="preview-box" style={{ background: color }} />
-          <div className="preview-box" style={{ background: `rgba(${r},${g},${b},${hsv.a})` }} />
-          <button className="btn-secondary" onClick={onEyedropper}>Eyedropper</button>
-          <button className="btn-secondary" onClick={() => onToggleFavorite(toHex(r, g, b))}>Fav</button>
-        </div>
-        <div className="input-grid">
+        <div className="input-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
           <div><label>HEX</label><input value={hexInput} onChange={e => { setHexInput(e.target.value); const p = parseHex(e.target.value); if (p) { const [hh, ss, vv] = rgbToHsv(...p); apply({ ...hsv, h: hh, s: ss, v: vv }); } }} /></div>
           <div><label>R</label><input type="number" min={0} max={255} value={r} onChange={e => { const [hh, ss, vv] = rgbToHsv(+e.target.value, g, b); apply({ ...hsv, h: hh, s: ss, v: vv }); }} /></div>
           <div><label>G</label><input type="number" min={0} max={255} value={g} onChange={e => { const [hh, ss, vv] = rgbToHsv(r, +e.target.value, b); apply({ ...hsv, h: hh, s: ss, v: vv }); }} /></div>
           <div><label>B</label><input type="number" min={0} max={255} value={b} onChange={e => { const [hh, ss, vv] = rgbToHsv(r, g, +e.target.value); apply({ ...hsv, h: hh, s: ss, v: vv }); }} /></div>
-          <div><label>H</label><input type="number" min={0} max={360} value={Math.round(hl)} onChange={e => { const rgb = hslToRgb(+e.target.value, sl, ll); const [hh, ss, vv] = rgbToHsv(...rgb); apply({ ...hsv, h: hh, s: ss, v: vv }); }} /></div>
-          <div><label>S%</label><input type="number" min={0} max={100} value={Math.round(sl * 100)} onChange={e => { const rgb = hslToRgb(hl, +e.target.value / 100, ll); const [hh, ss, vv] = rgbToHsv(...rgb); apply({ ...hsv, h: hh, s: ss, v: vv }); }} /></div>
+          <div><label>H (HSL)</label><input type="number" min={0} max={360} value={Math.round(hl)} onChange={e => { const rgb = hslToRgb(+e.target.value, sl, ll); const [hh, ss, vv] = rgbToHsv(...rgb); apply({ ...hsv, h: hh, s: ss, v: vv }); }} /></div>
+          <div><label>S% (HSL)</label><input type="number" min={0} max={100} value={Math.round(sl * 100)} onChange={e => { const rgb = hslToRgb(hl, +e.target.value / 100, ll); const [hh, ss, vv] = rgbToHsv(...rgb); apply({ ...hsv, h: hh, s: ss, v: vv }); }} /></div>
           <div><label>L%</label><input type="number" min={0} max={100} value={Math.round(ll * 100)} onChange={e => { const rgb = hslToRgb(hl, sl, +e.target.value / 100); const [hh, ss, vv] = rgbToHsv(...rgb); apply({ ...hsv, h: hh, s: ss, v: vv }); }} /></div>
+          <div><label>H (HSV)</label><input type="number" min={0} max={360} value={Math.round(hsv.h)} onChange={e => apply({ ...hsv, h: +e.target.value })} /></div>
+          <div><label>S% (HSV)</label><input type="number" min={0} max={100} value={Math.round(hsv.s * 100)} onChange={e => apply({ ...hsv, s: +e.target.value / 100 })} /></div>
           <div><label>V%</label><input type="number" min={0} max={100} value={Math.round(hsv.v * 100)} onChange={e => apply({ ...hsv, v: +e.target.value / 100 })} /></div>
         </div>
         <div className="harmony">
@@ -173,11 +190,16 @@ export function ColorStudio({
         </div>
         <div className="palette-section">
           <div>Recent</div>
-          <div className="swatch-row">{recent.map(c => <span key={c} className="swatch" style={{ background: c }} onClick={() => { const p = parseHex(c)!; const [hh, ss, vv] = rgbToHsv(...p); apply({ ...hsv, h: hh, s: ss, v: vv }); }} />)}</div>
+          <div className="swatch-row">{recent.map(c => <span key={c} className="swatch" style={{ background: c, width: 32, height: 32 }} onClick={() => { const p = parseHex(c)!; const [hh, ss, vv] = rgbToHsv(...p); apply({ ...hsv, h: hh, s: ss, v: vv }); }} />)}</div>
           <div>Favourites</div>
-          <div className="swatch-row">{favorites.map(c => <span key={c} className="swatch" style={{ background: c }} onClick={() => { const p = parseHex(c)!; const [hh, ss, vv] = rgbToHsv(...p); apply({ ...hsv, h: hh, s: ss, v: vv }); }} />)}</div>
-          {Object.entries(PALETTES).map(([name, cols]) => (
-            <div key={name}><div>{name}</div><div className="swatch-row">{cols.map(c => <span key={c} className="swatch" style={{ background: c }} onClick={() => { const p = parseHex(c)!; const [hh, ss, vv] = rgbToHsv(...p); apply({ ...hsv, h: hh, s: ss, v: vv }); }} />)}</div></div>
+          <div className="swatch-row">{favorites.map(c => <span key={c} className="swatch" style={{ background: c, width: 32, height: 32 }} onClick={() => { const p = parseHex(c)!; const [hh, ss, vv] = rgbToHsv(...p); apply({ ...hsv, h: hh, s: ss, v: vv }); }} />)}</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div>Custom Palette</div>
+            <button className="btn-secondary" onClick={addToCustom} style={{ padding: '6px 10px' }}>+ Add Current</button>
+          </div>
+          <div className="swatch-row">{customPalette.map(c => <span key={c} className="swatch" style={{ background: c, width: 32, height: 32 }} onClick={() => { const p = parseHex(c)!; const [hh, ss, vv] = rgbToHsv(...p); apply({ ...hsv, h: hh, s: ss, v: vv }); }} />)}</div>
+          {Object.entries(BUILTIN_PALETTES).map(([name, cols]) => (
+            <div key={name}><div>{name}</div><div className="swatch-row">{cols.map(c => <span key={c} className="swatch" style={{ background: c, width: 32, height: 32 }} onClick={() => { const p = parseHex(c)!; const [hh, ss, vv] = rgbToHsv(...p); apply({ ...hsv, h: hh, s: ss, v: vv }); }} />)}</div></div>
           ))}
         </div>
       </div>

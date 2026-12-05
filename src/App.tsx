@@ -67,6 +67,9 @@ function App() {
   const [selectedBrush, setSelectedBrush] = useState<Brush>(BRUSHES[0]);
   const [brushSize, setBrushSize] = useState(BRUSHES[0].size);
   const [opacity, setOpacity] = useState(BRUSHES[0].opacity);
+  const [brushSpacing, setBrushSpacing] = useState(BRUSHES[0].spacing);
+  const [brushHardness, setBrushHardness] = useState(BRUSHES[0].hardness);
+  const [brushScatter, setBrushScatter] = useState(BRUSHES[0].scatter);
   const [color, setColor] = useState('#000000');
   const [alpha, setAlpha] = useState(1);
   const [category, setCategory] = useState('All');
@@ -171,7 +174,7 @@ function App() {
     const layer = getActive(); if (!layer || layer.locked) return;
     const { x, y, pressure } = getCoords(e);
     lastPoint.current = { x, y };
-    drawStamp(layer.canvas.getContext('2d')!, x, y, selectedBrush, brushSize, opacity, color, pressure);
+    drawStamp(layer.canvas.getContext('2d')!, x, y, { ...selectedBrush, hardness: brushHardness, scatter: brushScatter }, brushSize, opacity, color, pressure);
     composite();
   };
 
@@ -181,12 +184,12 @@ function App() {
     const { x, y, pressure } = getCoords(e);
     const dx = x - lastPoint.current.x, dy = y - lastPoint.current.y;
     const dist = Math.hypot(dx, dy);
-    const step = Math.max(1, brushSize * selectedBrush.spacing);
+    const step = Math.max(1, brushSize * brushSpacing);
     const steps = Math.max(1, Math.floor(dist / step));
     const ctx = layer.canvas.getContext('2d')!;
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
-      drawStamp(ctx, lastPoint.current.x + dx * t, lastPoint.current.y + dy * t, selectedBrush, brushSize, opacity, color, pressure);
+      drawStamp(ctx, lastPoint.current.x + dx * t, lastPoint.current.y + dy * t, { ...selectedBrush, hardness: brushHardness, scatter: brushScatter }, brushSize, opacity, color, pressure);
     }
     lastPoint.current = { x, y }; composite();
   };
@@ -195,6 +198,7 @@ function App() {
     if (canvasRef.current && drawingPointerId.current === e.pointerId) { try { canvasRef.current.releasePointerCapture(e.pointerId); } catch {} }
     drawingPointerId.current = null; setIsDrawing(false); lastPoint.current = null;
   };
+  const onPointerCancel = onPointerUp;
 
   const startNewProject = () => {
     const id = crypto.randomUUID();
@@ -207,18 +211,21 @@ function App() {
     setTimeout(() => { if (canvasRef.current) { canvasRef.current.width = newW; canvasRef.current.height = newH; composite(); } }, 50);
   };
 
-  const openProject = (p: Project) => {
+  const openProject = async (p: Project) => {
     currentProjectId.current = p.id; setCurrentProject(p);
-    const newLayers: Layer[] = [];
-    p.layers.forEach(ld => {
+    const newLayers: Layer[] = await Promise.all(p.layers.map(async (ld) => {
       const c = document.createElement('canvas'); c.width = p.width; c.height = p.height;
-      const img = new Image(); img.onload = () => { c.getContext('2d')!.drawImage(img, 0, 0); composite(); }; img.src = ld.dataURL;
-      newLayers.push({ id: ld.id, name: ld.name, visible: ld.visible, opacity: ld.opacity, blendMode: ld.blendMode as GlobalCompositeOperation, canvas: c, locked: ld.locked });
-    });
+      return new Promise<Layer>((resolve) => {
+        const img = new Image();
+        img.onload = () => { c.getContext('2d')!.drawImage(img, 0, 0); resolve({ id: ld.id, name: ld.name, visible: ld.visible, opacity: ld.opacity, blendMode: ld.blendMode as GlobalCompositeOperation, canvas: c, locked: ld.locked }); };
+        img.onerror = () => resolve({ id: ld.id, name: ld.name, visible: ld.visible, opacity: ld.opacity, blendMode: ld.blendMode as GlobalCompositeOperation, canvas: c, locked: ld.locked });
+        img.src = ld.dataURL;
+      });
+    }));
     if (newLayers.length === 0) newLayers.push(createLayer('Background', p.width, p.height, '#ffffff'));
     setLayers(newLayers); setActiveLayerId(newLayers[0].id); setUndoStack([]); setRedoStack([]);
     setView('draw');
-    setTimeout(() => { if (canvasRef.current) { canvasRef.current.width = p.width; canvasRef.current.height = p.height; composite(); } }, 100);
+    setTimeout(() => { if (canvasRef.current) { canvasRef.current.width = p.width; canvasRef.current.height = p.height; composite(); } }, 50);
   };
 
   const saveCurrent = async () => {
@@ -242,7 +249,7 @@ function App() {
 
   const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category === category) && b.name.toLowerCase().includes(brushSearch.toLowerCase()));
   const filteredProjects = projects.filter(p => p.name.toLowerCase().includes(search.toLowerCase())).sort((a, b) => sortBy === 'name' ? a.name.localeCompare(b.name) : sortBy === 'created' ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt);
-  const selectBrush = (b: Brush) => { setSelectedBrush(b); setBrushSize(b.size); setOpacity(b.opacity); setTool(b.isEraser ? 'eraser' : 'brush'); setLeftOpen(false); };
+  const selectBrush = (b: Brush) => { setSelectedBrush(b); setBrushSize(b.size); setOpacity(b.opacity); setBrushSpacing(b.spacing); setBrushHardness(b.hardness); setBrushScatter(b.scatter); setTool(b.isEraser ? 'eraser' : 'brush'); setLeftOpen(false); };
 
   if (view === 'home') {
     return (
@@ -313,11 +320,14 @@ function App() {
               <div style={{ marginTop: 16 }}>
                 <div className="form-group"><label>Size: {brushSize}</label><input type="range" min={1} max={200} value={brushSize} onChange={e => setBrushSize(+e.target.value)} style={{ width: '100%' }} /></div>
                 <div className="form-group"><label>Opacity: {Math.round(opacity * 100)}%</label><input type="range" min={0.05} max={1} step={0.01} value={opacity} onChange={e => setOpacity(+e.target.value)} style={{ width: '100%' }} /></div>
+                <div className="form-group"><label>Spacing: {brushSpacing.toFixed(2)}</label><input type="range" min={0.01} max={1} step={0.01} value={brushSpacing} onChange={e => setBrushSpacing(+e.target.value)} style={{ width: '100%' }} /></div>
+                <div className="form-group"><label>Hardness: {brushHardness.toFixed(2)}</label><input type="range" min={0} max={1} step={0.01} value={brushHardness} onChange={e => setBrushHardness(+e.target.value)} style={{ width: '100%' }} /></div>
+                <div className="form-group"><label>Scatter: {brushScatter.toFixed(2)}</label><input type="range" min={0} max={1} step={0.01} value={brushScatter} onChange={e => setBrushScatter(+e.target.value)} style={{ width: '100%' }} /></div>
               </div>
             </div>
           </div>
           <div className="canvas-wrap">
-            <canvas ref={canvasRef} className="drawing-canvas" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} />
+            <canvas ref={canvasRef} className="drawing-canvas" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} />
           </div>
           <div className={`side-panel right ${rightOpen ? 'mobile-open' : ''}`}>
             <div className="panel-header">Layers <button className="icon-btn" onClick={() => setRightOpen(false)}>X</button></div>
@@ -325,7 +335,7 @@ function App() {
               <button className="btn-secondary" style={{ width: '100%', marginBottom: 10 }} onClick={() => { const l = createLayer('Layer ' + (layers.length + 1), canvasRef.current?.width || 1024, canvasRef.current?.height || 1024); setLayers(prev => [...prev, l]); setActiveLayerId(l.id); }}>+ Add Layer</button>
               {[...layers].reverse().map(l => (
                 <div key={l.id} className={`layer-item ${l.id === activeLayerId ? 'selected' : ''}`} onClick={() => setActiveLayerId(l.id)}>
-                  <span style={{ flex: 1 }}>{l.name}</span>
+                  <span style={{ flex: 1 }} onDoubleClick={() => { const n = prompt('Rename layer', l.name); if (n) setLayers(prev => prev.map(x => x.id === l.id ? { ...x, name: n } : x)); }}>{l.name}</span>
                   <button className="icon-btn" onClick={e => { e.stopPropagation(); setLayers(prev => prev.map(x => x.id === l.id ? { ...x, visible: !x.visible } : x)); }}>{l.visible ? 'Eye' : 'Hide'}</button>
                   <button className="icon-btn" onClick={e => { e.stopPropagation(); deleteLayer(l.id); }}>X</button>
                 </div>

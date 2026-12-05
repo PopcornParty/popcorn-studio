@@ -83,8 +83,14 @@ html, body, #root {
 .color-swatch { width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--border); }
 @media (max-width: 768px) {
   .side-panel { display: none; }
-  .side-panel.mobile-open { display: flex; position: absolute; top: 0; bottom: 0; z-index: 50; width: 100%; max-width: 320px; }
+  .side-panel.mobile-open { display: flex; position: fixed; left: 0; right: 0; bottom: 0; top: auto; height: 70vh; max-height: 70vh; z-index: 100; width: 100%; border-radius: 16px 16px 0 0; border: 1px solid var(--border); }
   .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .top-bar { height: calc(52px + var(--safe-top)); }
+  .mobile-bottom-bar { height: calc(64px + var(--safe-bottom)); }
+  .mobile-bottom-bar button { min-width: 56px; min-height: 48px; font-size: 12px; }
+  .sv-square { height: 200px; }
+  .preview-box { width: 52px; height: 52px; }
+  .swatch { width: 36px; height: 36px; }
 }
 .mobile-bottom-bar { display: none; height: calc(56px + var(--safe-bottom)); padding-bottom: var(--safe-bottom); background: var(--bg-elevated); border-top: 1px solid var(--border); align-items: center; justify-content: space-around; }
 @media (max-width: 768px) { .mobile-bottom-bar { display: flex; } .status-bar { display: none; } }
