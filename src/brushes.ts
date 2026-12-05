@@ -1,0 +1,90 @@
+export type BrushType =
+  | 'pencil' | 'ink' | 'paint' | 'watercolor' | 'airbrush'
+  | 'charcoal' | 'pastel' | 'texture' | 'particle' | 'comic'
+  | 'blend' | 'calligraphic' | 'round' | 'soft' | 'grainy' | 'textured';
+
+export interface Brush {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  size: number;
+  opacity: number;
+  spacing: number;
+  hardness: number;
+  scatter: number;
+  rotation: number;
+  flow: number;
+  type: BrushType;
+  isEraser?: boolean;
+  grain?: number;
+  pressureMin?: number;
+}
+
+const CATEGORIES = {
+  Pencils: 20,
+  Inking: 20,
+  Painting: 20,
+  Watercolour: 20,
+  Airbrush: 15,
+  'Charcoal and Pastel': 15,
+  Textures: 20,
+  'Nature and Particles': 20,
+  'Comic and Special Effects': 20,
+  'Blending and Artistic Tools': 30,
+} as const;
+
+const pencilNames = ['HB Graphite', '2B Soft Graphite', '4B Dark Pencil', '6B Heavy Graphite', 'Mechanical Fine', 'Mechanical Medium', 'Charcoal Pencil', 'Graphite Stick', 'Technical Pencil', 'Sketch Pencil', 'Shading Pencil', 'Detail Pencil', 'Soft Lead', 'Hard Lead', 'Colored Pencil Red', 'Colored Pencil Blue', 'Colored Pencil Green', 'Graphite Soft Edge', 'Precision Pencil', 'Artist Pencil'];
+const inkNames = ['Fine Liner 0.1', 'Fine Liner 0.3', 'Fine Liner 0.5', 'Technical Pen', 'Brush Pen Soft', 'Brush Pen Hard', 'Calligraphy Nib', 'Fountain Pen', 'Marker Fine', 'Marker Bold', 'Ink Wash Thin', 'Ink Wash Thick', 'Ballpoint', 'Gel Pen', 'Dip Pen', 'Sumi Ink', 'China Marker', 'Permanent Marker', 'Felt Tip', 'Architect Pen'];
+const paintNames = ['Round Brush', 'Flat Brush', 'Filbert', 'Fan Brush', 'Dry Brush', 'Oil Round', 'Oil Flat', 'Acrylic Soft', 'Acrylic Hard', 'Impasto', 'Scumble', 'Glaze', 'Bristle', 'Sable', 'Synthetic Round', 'Angular Brush', 'Rigger', 'Dagger', 'Mop Brush', 'Palette Knife'];
+const wcNames = ['Wet on Wet', 'Dry Brush WC', 'Soft Wash', 'Hard Edge WC', 'Blooming', 'Granulating', 'Transparent WC', 'Opaque WC', 'Round WC', 'Flat WC', 'Mop WC', 'Squirrel', 'Detail WC', 'Sky Wash', 'Leaf Wash', 'Watercolour Pencil', 'Salt Texture', 'Splatter WC', 'Layered WC', 'Soft Edge WC'];
+const airNames = ['Soft Airbrush', 'Hard Airbrush', 'Fine Spray', 'Wide Spray', 'Gradient Air', 'Detail Air', 'Soft Cloud', 'Mist', 'Spray Paint', 'Air Marker', 'Feather Air', 'Dense Air', 'Light Air', 'Heavy Air', 'Studio Airbrush'];
+const charPastelNames = ['Compressed Charcoal', 'Willow Charcoal', 'Charcoal Stick', 'Soft Pastel', 'Hard Pastel', 'Pastel Pencil', 'Conté', 'Chalk', 'Soft Chalk', 'Oil Pastel', 'Wax Pastel', 'Charcoal Soft Edge', 'Pastel Grain', 'Dark Charcoal', 'Light Pastel'];
+const textureNames = ['Paper Grain', 'Canvas Texture', 'Rough Paper', 'Smooth Paper', 'Crosshatch', 'Stipple', 'Scribble', 'Hatch', 'Dot Pattern', 'Line Pattern', 'Noise Texture', 'Grainy Fill', 'Scratched', 'Worn', 'Fabric', 'Wood Grain', 'Stone', 'Metal', 'Leather', 'Concrete'];
+const natureNames = ['Leaves', 'Grass', 'Flowers', 'Stars', 'Snow', 'Rain', 'Bubbles', 'Dust', 'Sparks', 'Fireflies', 'Petals', 'Seeds', 'Clouds', 'Water Drops', 'Sand', 'Pebbles', 'Vines', 'Moss', 'Pollen', 'Mist Particles'];
+const comicNames = ['Speed Lines', 'Impact Burst', 'Halftone', 'Screentone', 'Action Lines', 'Explosion', 'Sparkle', 'Glow', 'Shadow Hatch', 'Bold Outline', 'Thin Outline', 'Comic Marker', 'Crosshatch Comic', 'Stipple Shade', 'Ink Splash', 'Blood Spatter', 'Energy', 'Lightning', 'Stars Comic', 'Dots'];
+const blendNames = ['Smudge Soft', 'Smudge Hard', 'Blur', 'Sharpen', 'Dodge', 'Burn', 'Sponge', 'Mixer', 'Blender', 'Soft Eraser', 'Hard Eraser', 'Background Eraser', 'Clone Soft', 'Clone Hard', 'Healing', 'Texture Mixer', 'Color Mixer', 'Opacity Mixer', 'Flow Blender', 'Pressure Blender', 'Soft Blend', 'Hard Blend', 'Circular Blend', 'Linear Blend', 'Radial Blend', 'Noise Blend', 'Grain Blend', 'Pastel Blend', 'Oil Blend', 'Water Blend'];
+
+function generateBrushes(): Brush[] {
+  const brushes: Brush[] = [];
+  let id = 0;
+  const add = (category: string, names: string[], type: BrushType, base: Partial<Brush>) => {
+    names.forEach((name, i) => {
+      const variation = (i % 5) / 5;
+      brushes.push({
+        id: `b${id++}`,
+        name,
+        category,
+        description: `${name} — ${type} style`,
+        size: base.size! + (i % 7) * 2,
+        opacity: Math.min(1, (base.opacity || 0.8) + variation * 0.15),
+        spacing: Math.max(0.02, (base.spacing || 0.1) + variation * 0.1),
+        hardness: Math.min(1, Math.max(0, (base.hardness || 0.5) + (i % 3 - 1) * 0.15)),
+        scatter: Math.max(0, (base.scatter || 0) + variation * 0.2),
+        rotation: (i * 15) % 360,
+        flow: Math.min(1, (base.flow || 0.8) + variation * 0.1),
+        type,
+        grain: variation,
+        pressureMin: 0.2 + variation * 0.3,
+        ...base,
+      });
+    });
+  };
+
+  add('Pencils', pencilNames, 'pencil', { size: 4, opacity: 0.85, spacing: 0.08, hardness: 0.6, scatter: 0.05 });
+  add('Inking', inkNames, 'ink', { size: 3, opacity: 1, spacing: 0.04, hardness: 0.95, scatter: 0 });
+  add('Painting', paintNames, 'paint', { size: 20, opacity: 0.8, spacing: 0.12, hardness: 0.4, scatter: 0.05 });
+  add('Watercolour', wcNames, 'watercolor', { size: 40, opacity: 0.35, spacing: 0.2, hardness: 0.1, scatter: 0.15 });
+  add('Airbrush', airNames, 'airbrush', { size: 50, opacity: 0.2, spacing: 0.35, hardness: 0.05, scatter: 0.1 });
+  add('Charcoal and Pastel', charPastelNames, 'charcoal', { size: 16, opacity: 0.75, spacing: 0.15, hardness: 0.3, scatter: 0.12 });
+  add('Textures', textureNames, 'texture', { size: 24, opacity: 0.6, spacing: 0.25, hardness: 0.4, scatter: 0.3 });
+  add('Nature and Particles', natureNames, 'particle', { size: 18, opacity: 0.7, spacing: 0.4, hardness: 0.5, scatter: 0.5 });
+  add('Comic and Special Effects', comicNames, 'comic', { size: 12, opacity: 0.9, spacing: 0.1, hardness: 0.8, scatter: 0.2 });
+  add('Blending and Artistic Tools', blendNames, 'blend', { size: 30, opacity: 0.5, spacing: 0.15, hardness: 0.2, scatter: 0.08 });
+
+  // Ensure exactly 200 and unique
+  return brushes.slice(0, 200);
+}
+
+export const BRUSHES: Brush[] = generateBrushes();
+export const BRUSH_CATEGORIES = Object.keys(CATEGORIES);

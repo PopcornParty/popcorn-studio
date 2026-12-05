@@ -113,3 +113,11 @@ html, body, #root {
 .bottom-sheet.open { transform: translateY(0); }
 .sheet-handle { width: 40px; height: 5px; background: #555; border-radius: 3px; margin: 8px auto; }
 .mobile-bottom-bar button { min-width: 48px; min-height: 44px; }
+
+.brush-item canvas { flex-shrink: 0; }
+.layer-item canvas { flex-shrink: 0; }
+.layer-item { align-items: center; }
+@media (max-width: 768px) {
+  .side-panel.mobile-open { max-height: 70vh; bottom: 0; top: auto; border-radius: 16px 16px 0 0; }
+  .brush-item, .layer-item { padding: 12px; min-height: 48px; }
+}
