@@ -109,3 +109,21 @@ function generateBrushes(): Brush[] {
 
 export const BRUSHES: Brush[] = generateBrushes();
 export const BRUSH_CATEGORIES = Object.keys(CATEGORIES);
+
+
+/** Stable pseudo-random values for brush thumbnails; unlike Math.random this
+ * keeps every preview visually consistent when React re-renders the library. */
+export function createBrushPreviewRandom(seed: string): () => number {
+  let state = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    state ^= seed.charCodeAt(i);
+    state = Math.imul(state, 16777619);
+  }
+  return () => {
+    state += 0x6D2B79F5;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
