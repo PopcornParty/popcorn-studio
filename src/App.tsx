@@ -497,7 +497,7 @@ function App() {
     }
     setDirty(true);
     if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
-    autosaveTimer.current = window.setTimeout(() => { saveCurrent(); setDirty(false); }, 1800);
+    autosaveTimer.current = window.setTimeout(() => { void saveCurrent(); }, 1800);
     selectionPath.current = [];
   };
 
@@ -580,7 +580,7 @@ const onPointerCancel = onPointerUp;
       frames: frameData,
       fps, onion, onionOpacity, currentFrame, timelapse
     };
-    try { await saveProject(proj); setCurrentProject(proj); setSaveStatus('Saved'); refreshProjects(); } catch { setSaveStatus('Save failed'); }
+    try { await saveProject(proj); setCurrentProject(proj); setSaveStatus('Saved'); setDirty(false); refreshProjects(); } catch { setSaveStatus('Save failed'); }
   };
 
   const deleteLayer = (id: string) => {
