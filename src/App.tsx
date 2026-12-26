@@ -39,12 +39,24 @@ async function loadAllProjects(): Promise<Project[]> {
 
 async function saveProject(p: Project) {
   const db = await openDB();
-  return new Promise<void>((resolve, reject) => { const tx = db.transaction(STORE, 'readwrite'); const req = tx.objectStore(STORE).put(p); req.onsuccess = () => resolve(); req.onerror = () => reject(req.error); });
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).put(p);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error('Project save failed'));
+    tx.onabort = () => reject(tx.error || new Error('Project save was cancelled'));
+  });
 }
 
 async function deleteProject(id: string) {
   const db = await openDB();
-  return new Promise<void>((resolve) => { const tx = db.transaction(STORE, 'readwrite'); tx.objectStore(STORE).delete(id); tx.oncomplete = () => resolve(); });
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error('Project delete failed'));
+    tx.onabort = () => reject(tx.error || new Error('Project delete was cancelled'));
+  });
 }
 
 function App() {
@@ -122,7 +134,7 @@ function App() {
   const currentProjectId = useRef<string | null>(null);
   const drawingPointerId = useRef<number | null>(null);
 
-  const refreshProjects = useCallback(async () => { const all = await loadAllProjects(); setProjects(all.sort((a, b) => b.updatedAt - a.updatedAt)); }, []);
+  const refreshProjects = useCallback(async () => { try { const all = await loadAllProjects(); setProjects(all.sort((a, b) => b.updatedAt - a.updatedAt)); } catch { setSaveStatus('Storage unavailable'); } }, []);
   useEffect(() => { refreshProjects(); }, [refreshProjects]);
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } };
@@ -425,7 +437,6 @@ function App() {
       const { x, y, pressure } = getCoords(sample);
       const dx = x - lastPoint.current.x, dy = y - lastPoint.current.y;
       const dist = Math.hypot(dx, dy);
-      const step = Math.max(1, brushSize * brushSpacing);
       const steps = getStrokeSteps(dist, brushSize, brushSpacing);
       for (let i = 1; i <= steps; i++) {
         const t = i / steps;
@@ -545,7 +556,7 @@ const onPointerCancel = onPointerUp;
       frames: frameData,
       fps, onion, onionOpacity, currentFrame, timelapse
     };
-    await saveProject(proj); setCurrentProject(proj); setSaveStatus('Saved'); refreshProjects();
+    try { await saveProject(proj); setCurrentProject(proj); setSaveStatus('Saved'); refreshProjects(); } catch { setSaveStatus('Save failed'); }
   };
 
   const deleteLayer = (id: string) => {
