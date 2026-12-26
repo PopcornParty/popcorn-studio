@@ -345,9 +345,9 @@ input,select { accent-color:var(--accent); }
 
 /* Grouped pro toolbar */
 .top-bar {
-  min-height:76px;
-  height:76px;
-  padding:15px 12px 7px;
+  min-height:calc(76px + var(--safe-top));
+  height:calc(76px + var(--safe-top));
+  padding:calc(15px + var(--safe-top)) 12px 7px;
   align-items:center;
   gap:0;
   overflow-x:auto;
@@ -429,7 +429,7 @@ input,select { accent-color:var(--accent); }
   border-radius:50%!important;
 }
 @media (max-width:768px) {
-  .top-bar { min-height:72px; height:72px; padding:14px 7px 6px; }
+  .top-bar { min-height:calc(72px + var(--safe-top)); height:calc(72px + var(--safe-top)); padding:calc(14px + var(--safe-top)) 7px 6px; }
   .toolbar-group { gap:4px; padding-left:7px; padding-right:7px; }
   .toolbar-group button { min-height:34px; padding:6px 8px; font-size:11px; }
   .toolbar-label { left:9px; font-size:8px; }
