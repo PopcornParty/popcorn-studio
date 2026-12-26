@@ -525,7 +525,28 @@ function App() {
     selectionPath.current = [];
   };
 
-const onPointerCancel = onPointerUp;
+const onPointerCancel = (e: React.PointerEvent) => {
+    // A cancelled/lost pointer must release the active stroke without treating
+    // an incomplete lasso as a finished selection.
+    if (!pointers.current.has(e.pointerId)) return;
+    const wasDrawingPointer = drawingPointerId.current === e.pointerId;
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size < 2) {
+      isGesturing.current = false;
+      gestureStart.current = null;
+    }
+    if (!wasDrawingPointer) return;
+    drawingPointerId.current = null;
+    setIsDrawing(false);
+    lastPoint.current = null;
+    selectionPath.current = [];
+    if (recording && canvasRef.current) {
+      setTimelapse(prev => [...prev, { t: Date.now(), dataURL: canvasRef.current!.toDataURL() }]);
+    }
+    setDirty(true);
+    if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+    autosaveTimer.current = window.setTimeout(() => { void saveCurrent(); }, 1800);
+  };
 
   const startNewProject = () => {
     const w = Math.max(64, Math.min(4096, Math.round(newW) || 1024));
@@ -1089,7 +1110,7 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
           </div>
           <div className="canvas-wrap">
             <div className="canvas-transform-wrap" style={{ position: 'relative', display: 'inline-block', transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom}) rotate(${rotation}deg)`, transformOrigin: 'center' }}>
-            <canvas ref={canvasRef} className="drawing-canvas" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onWheel={onWheel} />
+            <canvas ref={canvasRef} className="drawing-canvas" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onLostPointerCapture={onPointerCancel} onWheel={onWheel} />
               {transformMode && transformCanvas.current && (
                 <div style={{
                   position: 'absolute',
