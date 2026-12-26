@@ -435,3 +435,5 @@ input,select { accent-color:var(--accent); }
   .toolbar-label { left:9px; font-size:8px; }
   .toolbar-status { padding:0 8px; }
 }
+
+.canvas-transform-wrap { line-height:0; transform-origin:center; will-change:transform; }
