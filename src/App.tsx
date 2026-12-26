@@ -134,6 +134,9 @@ function App() {
   const lastPoint = useRef<{ x: number; y: number } | null>(null);
   const currentProjectId = useRef<string | null>(null);
   const drawingPointerId = useRef<number | null>(null);
+  // Keep Pencil priority independent of the transient pointer map: iPadOS can
+  // deliver palm/finger contacts while a Pencil stroke is active.
+  const activePenPointers = useRef<Set<number>>(new Set());
 
   const refreshProjects = useCallback(async () => { try { const all = await loadAllProjects(); setProjects(all.sort((a, b) => b.updatedAt - a.updatedAt)); } catch { setSaveStatus('Storage unavailable'); } }, []);
   useEffect(() => { refreshProjects(); }, [refreshProjects]);
@@ -406,8 +409,12 @@ function App() {
   const onPointerDown = (e: React.PointerEvent) => {
     e.preventDefault();
     const canvas = canvasRef.current!;
-    // Pencil takes priority over incidental palm contacts; otherwise one finger draws.
+    // Never let a finger/palm contact turn into a navigation gesture while
+    // the Pencil is down. Keep this lock separately from the pointer map so
+    // pointer-capture changes cannot accidentally re-enable touch gestures.
+    if (e.pointerType === 'touch' && activePenPointers.current.size > 0) return;
     if (shouldIgnoreTouch(e.pointerType, Array.from(pointers.current.values()).map(pointer => pointer.type))) return;
+    if (e.pointerType === 'pen') activePenPointers.current.add(e.pointerId);
     canvas.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
     // A resting palm must never interrupt an active Pencil stroke. When the Pencil
@@ -421,8 +428,14 @@ function App() {
       }
       isGesturing.current = false;
       gestureStart.current = null;
+      // Discard any touch-started stroke before handing input to the Pencil.
+      if (drawingPointerId.current !== e.pointerId) {
+        drawingPointerId.current = null;
+        setIsDrawing(false);
+        lastPoint.current = null;
+      }
     }
-    if (pointers.current.size >= 2) {
+    if (pointers.current.size >= 2 && activePenPointers.current.size === 0) {
       isGesturing.current = true;
       setIsDrawing(false);
       lastPoint.current = null;
@@ -497,6 +510,7 @@ function App() {
 
   const onPointerUp = (e: React.PointerEvent) => {
     const wasDrawingPointer = drawingPointerId.current === e.pointerId;
+    activePenPointers.current.delete(e.pointerId);
     pointers.current.delete(e.pointerId);
     if (canvasRef.current) { try { canvasRef.current.releasePointerCapture(e.pointerId); } catch {} }
     if (pointers.current.size < 2) {
@@ -530,6 +544,7 @@ const onPointerCancel = (e: React.PointerEvent) => {
     // an incomplete lasso as a finished selection.
     if (!pointers.current.has(e.pointerId)) return;
     const wasDrawingPointer = drawingPointerId.current === e.pointerId;
+    activePenPointers.current.delete(e.pointerId);
     pointers.current.delete(e.pointerId);
     if (pointers.current.size < 2) {
       isGesturing.current = false;
