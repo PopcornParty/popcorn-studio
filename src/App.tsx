@@ -589,6 +589,8 @@ const onPointerCancel = onPointerUp;
     if (!confirm('Delete this layer?')) return;
     const remaining = layers.filter(l => l.id !== id);
     setLayers(remaining);
+    setUndoStack(prev => prev.filter(entry => entry.layerId !== id));
+    setRedoStack(prev => prev.filter(entry => entry.layerId !== id));
     if (activeLayerId === id) setActiveLayerId(remaining[remaining.length - 1].id);
   };
 
@@ -605,7 +607,7 @@ const onPointerCancel = onPointerUp;
     next.splice(idx + 1, 0, dup);
     setLayers(next);
     setActiveLayerId(dup.id);
-    pushUndo();
+    setUndoStack([]); setRedoStack([]);
   };
 
   
@@ -626,11 +628,13 @@ const mergeDown = () => {
     if (idx <= 0) return;
     const upper = layers[idx];
     const lower = layers[idx - 1];
-    setUndoStack(prev => [...prev.slice(-19), { layerId: lower.id, dataURL: lower.canvas.toDataURL() }]); setRedoStack([]);
+    setUndoStack(prev => [...prev.filter(entry => entry.layerId !== upper.id).slice(-19), { layerId: lower.id, dataURL: lower.canvas.toDataURL() }]); setRedoStack([]);
     const ctx = lower.canvas.getContext('2d')!;
-    ctx.globalAlpha = upper.opacity;
-    ctx.globalCompositeOperation = upper.blendMode;
-    ctx.drawImage(upper.canvas, 0, 0);
+    if (upper.visible) {
+      ctx.globalAlpha = upper.opacity;
+      ctx.globalCompositeOperation = upper.blendMode;
+      ctx.drawImage(upper.canvas, 0, 0);
+    }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     const next = layers.filter(l => l.id !== upper.id);
@@ -774,6 +778,7 @@ const mergeDown = () => {
       l.canvas.getContext('2d')!.drawImage(clipboard.current, 0, 0);
       setLayers(prev => [...prev, l]);
       setActiveLayerId(l.id);
+      setUndoStack([]); setRedoStack([]);
     } else {
       const layer = getActive();
       if (layer) {
