@@ -255,7 +255,11 @@ function App() {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    if (erasing || type === 'round' || type === 'ink') {
+    if (erasing && type === 'soft') {
+      const gradient = ctx.createRadialGradient(x, y, 0, x, y, s / 2);
+      gradient.addColorStop(0, 'rgba(0,0,0,1)'); gradient.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gradient; ctx.beginPath(); ctx.arc(x, y, s / 2, 0, Math.PI * 2); ctx.fill();
+    } else if (erasing || type === 'round' || type === 'ink') {
       ctx.beginPath(); ctx.arc(x, y, s / 2, 0, Math.PI * 2); ctx.fill();
     } else if (type === 'calligraphic') {
       ctx.translate(x, y);
@@ -332,10 +336,29 @@ function App() {
         ctx.beginPath(); ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, dot, 0, Math.PI * 2); ctx.fill();
       }
     } else if (type === 'blend') {
-      const g = ctx.createRadialGradient(x, y, 0, x, y, s / 2);
-      g.addColorStop(0, 'rgba(255,255,255,0.16)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(x, y, s / 2, 0, Math.PI * 2); ctx.fill();
+      const name = brush.name.toLowerCase();
+      if (name.includes('dodge') || name.includes('burn')) {
+        ctx.globalCompositeOperation = name.includes('dodge') ? 'color-dodge' : 'color-burn';
+        ctx.globalAlpha = strength * 0.42;
+        ctx.fillStyle = name.includes('dodge') ? '#ffffff' : '#000000';
+        ctx.beginPath(); ctx.arc(x, y, s / 2, 0, Math.PI * 2); ctx.fill();
+      } else if (name.includes('blur')) {
+        const diameter = Math.max(2, Math.ceil(s));
+        const sample = document.createElement('canvas'); sample.width = diameter; sample.height = diameter;
+        const sampleCtx = sample.getContext('2d');
+        if (sampleCtx) {
+          sampleCtx.drawImage(ctx.canvas, x - diameter / 2, y - diameter / 2, diameter, diameter, 0, 0, diameter, diameter);
+          ctx.globalAlpha = strength;
+          ctx.filter = `blur(${Math.max(1, s * 0.035)}px)`;
+          ctx.drawImage(sample, x - diameter / 2, y - diameter / 2, diameter, diameter);
+          ctx.filter = 'none';
+        }
+      } else {
+        const g = ctx.createRadialGradient(x, y, 0, x, y, s / 2);
+        g.addColorStop(0, 'rgba(255,255,255,0.16)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(x, y, s / 2, 0, Math.PI * 2); ctx.fill();
+      }
     } else {
       ctx.beginPath(); ctx.arc(x, y, s / 2, 0, Math.PI * 2); ctx.fill();
     }
