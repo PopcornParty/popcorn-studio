@@ -1,7 +1,8 @@
 export type BrushType =
   | 'pencil' | 'ink' | 'paint' | 'watercolor' | 'airbrush'
   | 'charcoal' | 'pastel' | 'texture' | 'particle' | 'comic'
-  | 'blend' | 'calligraphic' | 'round' | 'soft' | 'grainy' | 'textured';
+  | 'blend' | 'calligraphic' | 'round' | 'soft' | 'grainy' | 'textured'
+  | 'spray' | 'marker' | 'flat' | 'dry';
 
 export interface Brush {
   id: string;
@@ -22,6 +23,7 @@ export interface Brush {
 }
 
 const CATEGORIES = {
+  Basic: 10,
   Pencils: 20,
   Inking: 20,
   Painting: 20,
@@ -71,6 +73,22 @@ function generateBrushes(): Brush[] {
     });
   };
 
+  add('Basic', ['Pencil', 'Hard Round', 'Soft Round', 'Paint Brush', 'Flat Paint Brush', 'Marker', 'Spray Paint', 'Airbrush', 'Watercolour Wash', 'Eraser'], 'round', { size: 12, opacity: 1, spacing: 0.08, hardness: 0.85, scatter: 0, flow: 1 });
+  const basic = brushes.slice(0, 10);
+  const basicTypes: BrushType[] = ['pencil', 'round', 'soft', 'paint', 'flat', 'marker', 'spray', 'airbrush', 'watercolor', 'round'];
+  const basicSettings: Partial<Brush>[] = [
+    { size: 4, opacity: 0.9, spacing: 0.08, hardness: 0.55, scatter: 0.04, grain: 0.25 },
+    { size: 12, opacity: 1, spacing: 0.06, hardness: 1, scatter: 0, flow: 1 },
+    { size: 36, opacity: 0.75, spacing: 0.08, hardness: 0.08, scatter: 0, flow: 0.9 },
+    { size: 24, opacity: 0.95, spacing: 0.06, hardness: 0.72, scatter: 0.08, flow: 0.9 },
+    { size: 30, opacity: 0.9, spacing: 0.08, hardness: 0.85, scatter: 0.12, flow: 0.85 },
+    { size: 18, opacity: 0.48, spacing: 0.05, hardness: 0.9, scatter: 0, flow: 0.7 },
+    { size: 70, opacity: 0.85, spacing: 0.55, hardness: 0.05, scatter: 0.9, flow: 0.9 },
+    { size: 70, opacity: 0.28, spacing: 0.18, hardness: 0.05, scatter: 0.1, flow: 0.7 },
+    { size: 54, opacity: 0.3, spacing: 0.16, hardness: 0.08, scatter: 0.22, flow: 0.55 },
+    { size: 24, opacity: 1, spacing: 0.06, hardness: 1, scatter: 0, flow: 1 },
+  ];
+  basic.forEach((brush, i) => { brush.type = basicTypes[i]; Object.assign(brush, basicSettings[i]); if (i === 9) brush.isEraser = true; });
   add('Pencils', pencilNames, 'pencil', { size: 4, opacity: 0.85, spacing: 0.08, hardness: 0.6, scatter: 0.05 });
   add('Inking', inkNames, 'ink', { size: 3, opacity: 1, spacing: 0.04, hardness: 0.95, scatter: 0 });
   add('Painting', paintNames, 'paint', { size: 20, opacity: 0.8, spacing: 0.12, hardness: 0.4, scatter: 0.05 });
@@ -82,8 +100,8 @@ function generateBrushes(): Brush[] {
   add('Comic and Special Effects', comicNames, 'comic', { size: 12, opacity: 0.9, spacing: 0.1, hardness: 0.8, scatter: 0.2 });
   add('Blending and Artistic Tools', blendNames, 'blend', { size: 30, opacity: 0.5, spacing: 0.15, hardness: 0.2, scatter: 0.08 });
 
-  // Ensure exactly 200 and unique
-  return brushes.slice(0, 200);
+  // Basic tools are first in the library; keep every named preset available.
+  return brushes;
 }
 
 export const BRUSHES: Brush[] = generateBrushes();
