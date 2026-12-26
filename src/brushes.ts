@@ -50,14 +50,15 @@ const blendNames = ['Smudge Soft', 'Smudge Hard', 'Blur', 'Sharpen', 'Dodge', 'B
 function generateBrushes(): Brush[] {
   const brushes: Brush[] = [];
   let id = 0;
-  const add = (category: string, names: string[], type: BrushType, base: Partial<Brush>) => {
+  const add = (category: string, names: string[], type: BrushType | BrushType[], base: Partial<Brush>) => {
     names.forEach((name, i) => {
       const variation = (i % 5) / 5;
+      const selectedType = Array.isArray(type) ? type[i % type.length] : type;
       brushes.push({
         id: `b${id++}`,
         name,
         category,
-        description: `${name} — ${type} style`,
+        description: `${name} — ${selectedType} style`,
         size: base.size! + (i % 7) * 2,
         opacity: Math.min(1, (base.opacity || 0.8) + variation * 0.15),
         spacing: Math.max(0.02, (base.spacing || 0.1) + variation * 0.1),
@@ -65,7 +66,7 @@ function generateBrushes(): Brush[] {
         scatter: Math.max(0, (base.scatter || 0) + variation * 0.2),
         rotation: (i * 15) % 360,
         flow: Math.min(1, (base.flow || 0.8) + variation * 0.1),
-        type,
+        type: selectedType,
         grain: variation,
         pressureMin: 0.2 + variation * 0.3,
         ...base,
@@ -89,13 +90,13 @@ function generateBrushes(): Brush[] {
     { size: 24, opacity: 1, spacing: 0.06, hardness: 1, scatter: 0, flow: 1 },
   ];
   basic.forEach((brush, i) => { brush.type = basicTypes[i]; Object.assign(brush, basicSettings[i]); if (i === 9) brush.isEraser = true; });
-  add('Pencils', pencilNames, 'pencil', { size: 4, opacity: 0.85, spacing: 0.08, hardness: 0.6, scatter: 0.05 });
-  add('Inking', inkNames, 'ink', { size: 3, opacity: 1, spacing: 0.04, hardness: 0.95, scatter: 0 });
-  add('Painting', paintNames, 'paint', { size: 20, opacity: 0.8, spacing: 0.12, hardness: 0.4, scatter: 0.05 });
-  add('Watercolour', wcNames, 'watercolor', { size: 40, opacity: 0.35, spacing: 0.2, hardness: 0.1, scatter: 0.15 });
-  add('Airbrush', airNames, 'airbrush', { size: 50, opacity: 0.2, spacing: 0.35, hardness: 0.05, scatter: 0.1 });
-  add('Charcoal and Pastel', charPastelNames, 'charcoal', { size: 16, opacity: 0.75, spacing: 0.15, hardness: 0.3, scatter: 0.12 });
-  add('Textures', textureNames, 'texture', { size: 24, opacity: 0.6, spacing: 0.25, hardness: 0.4, scatter: 0.3 });
+  add('Pencils', pencilNames, ['pencil', 'grainy', 'charcoal'], { size: 4, opacity: 0.85, spacing: 0.08, hardness: 0.6, scatter: 0.05 });
+  add('Inking', inkNames, ['ink', 'calligraphic', 'marker', 'round'], { size: 3, opacity: 1, spacing: 0.04, hardness: 0.95, scatter: 0 });
+  add('Painting', paintNames, ['paint', 'flat', 'dry', 'round', 'marker'], { size: 20, opacity: 0.8, spacing: 0.12, hardness: 0.4, scatter: 0.05 });
+  add('Watercolour', wcNames, ['watercolor', 'soft', 'paint', 'particle'], { size: 40, opacity: 0.35, spacing: 0.2, hardness: 0.1, scatter: 0.15 });
+  add('Airbrush', airNames, ['airbrush', 'spray', 'soft'], { size: 50, opacity: 0.2, spacing: 0.35, hardness: 0.05, scatter: 0.1 });
+  add('Charcoal and Pastel', charPastelNames, ['charcoal', 'pastel', 'dry', 'pencil'], { size: 16, opacity: 0.75, spacing: 0.15, hardness: 0.3, scatter: 0.12 });
+  add('Textures', textureNames, ['texture', 'grainy', 'dry'], { size: 24, opacity: 0.6, spacing: 0.25, hardness: 0.4, scatter: 0.3 });
   add('Nature and Particles', natureNames, 'particle', { size: 18, opacity: 0.7, spacing: 0.4, hardness: 0.5, scatter: 0.5 });
   add('Comic and Special Effects', comicNames, 'comic', { size: 12, opacity: 0.9, spacing: 0.1, hardness: 0.8, scatter: 0.2 });
   add('Blending and Artistic Tools', blendNames, 'blend', { size: 30, opacity: 0.5, spacing: 0.15, hardness: 0.2, scatter: 0.08 });
