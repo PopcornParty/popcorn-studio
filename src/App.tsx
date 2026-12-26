@@ -17,6 +17,7 @@ interface Project {
   timelapse?: {t: number; dataURL: string}[];
 }
 import { BRUSHES, BRUSH_CATEGORIES, type Brush } from './brushes';
+import { canContinueStroke, getStrokeSteps, normalizePressure, shouldIgnoreTouch } from './input';
 
 const CATEGORIES = ['All', ...BRUSH_CATEGORIES];
 const PRESETS = [{ name: 'Square', w: 1024, h: 1024 }, { name: 'Portrait', w: 1080, h: 1920 }, { name: 'Landscape', w: 1920, h: 1080 }, { name: '1080p', w: 1920, h: 1080 }];
@@ -321,7 +322,7 @@ function App() {
     return {
       x: (point.x + cssWidth / 2) * c.width / cssWidth,
       y: (point.y + cssHeight / 2) * c.height / cssHeight,
-      pressure: (e as PointerEvent).pointerType === 'pen' ? Math.max(0.03, (e as PointerEvent).pressure || 0.03) : 1
+      pressure: normalizePressure((e as PointerEvent).pointerType, (e as PointerEvent).pressure)
     };
   };
 
@@ -346,7 +347,7 @@ function App() {
     e.preventDefault();
     const canvas = canvasRef.current!;
     // Pencil takes priority over incidental palm contacts; otherwise one finger draws.
-    if (e.pointerType === 'touch' && Array.from(pointers.current.values()).some(pointer => pointer.type === 'pen')) return;
+    if (shouldIgnoreTouch(e.pointerType, Array.from(pointers.current.values()).map(pointer => pointer.type))) return;
     canvas.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
     // A resting palm must never interrupt an active Pencil stroke. When the Pencil
@@ -407,7 +408,7 @@ function App() {
       updateGesture();
       return;
     }
-    if (isGesturing.current || !isDrawing || drawingPointerId.current !== e.pointerId) return;
+    if (!canContinueStroke(e.pointerId, drawingPointerId.current, isGesturing.current, isDrawing)) return;
     if (selectTool !== 'none') {
       const { x, y } = getCoords(e);
       selectionPath.current.push({ x, y });
@@ -424,7 +425,7 @@ function App() {
       const dx = x - lastPoint.current.x, dy = y - lastPoint.current.y;
       const dist = Math.hypot(dx, dy);
       const step = Math.max(1, brushSize * brushSpacing);
-      const steps = Math.max(1, Math.ceil(dist / step));
+      const steps = getStrokeSteps(dist, brushSize, brushSpacing);
       for (let i = 1; i <= steps; i++) {
         const t = i / steps;
         drawStamp(ctx, lastPoint.current.x + dx * t, lastPoint.current.y + dy * t, { ...selectedBrush, hardness: brushHardness, scatter: brushScatter, rotation: brushRotation, flow: brushFlow }, brushSize, opacity, color, pressure);
