@@ -437,3 +437,6 @@ input,select { accent-color:var(--accent); }
 }
 
 .canvas-transform-wrap { line-height:0; transform-origin:center; will-change:transform; }
+
+.canvas-transform-wrap > .drawing-canvas { vertical-align:top; }
+.canvas-transform-wrap > svg { display:block; }
