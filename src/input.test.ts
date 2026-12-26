@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BRUSHES, BRUSH_CATEGORIES } from './brushes';
+import { BRUSHES, BRUSH_CATEGORIES, createBrushPreviewRandom } from './brushes';
 import { canContinueStroke, getStrokeSteps, invertCanvasPoint, normalizePressure, shouldIgnoreTouch } from './input';
 
 describe('brush library', () => {
@@ -76,5 +76,20 @@ describe('canvas coordinate transforms', () => {
     const point = invertCanvasPoint(0, 20, 0, 2, -3, 0);
     expect(point.x).toBeCloseTo(10);
     expect(point.y).toBeCloseTo(0);
+  });
+});
+
+
+describe('brush preview randomness', () => {
+  it('produces repeatable thumbnail texture for the same brush', () => {
+    const first = createBrushPreviewRandom('brush-pencil');
+    const second = createBrushPreviewRandom('brush-pencil');
+    expect(Array.from({ length: 12 }, first)).toEqual(Array.from({ length: 12 }, second));
+  });
+
+  it('keeps different brushes visually distinct', () => {
+    const first = createBrushPreviewRandom('brush-pencil');
+    const second = createBrushPreviewRandom('brush-spray');
+    expect(Array.from({ length: 8 }, first)).not.toEqual(Array.from({ length: 8 }, second));
   });
 });
