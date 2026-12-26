@@ -345,8 +345,8 @@ function App() {
     const getCoords = (e: React.PointerEvent | PointerEvent) => {
     const c = canvasRef.current!;
     const r = c.getBoundingClientRect();
-    // Undo the canvas CSS transform before mapping the point to document pixels.
-    // This keeps Pencil strokes aligned while zooming, panning, or rotating the canvas.
+    // Undo the shared canvas-wrapper transform before mapping the point to document pixels.
+    // The wrapper also keeps selection and transform overlays aligned with the artwork.
     const cssWidth = c.offsetWidth || c.width;
     const cssHeight = c.offsetHeight || c.height;
     const computed = getComputedStyle(c.parentElement || c).transform;
