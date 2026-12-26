@@ -62,7 +62,7 @@ describe('canvas coordinate transforms', () => {
 
   it('undoes rotation and non-uniform scale', () => {
     const point = invertCanvasPoint(0, 20, 0, 2, -3, 0);
-    expect(point.x).toBeCloseTo(-20 / 3);
+    expect(point.x).toBeCloseTo(10);
     expect(point.y).toBeCloseTo(0);
   });
 });
