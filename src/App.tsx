@@ -475,10 +475,19 @@ const onPointerCancel = onPointerUp;
     const id = crypto.randomUUID();
     const bg = transparent ? undefined : newBg;
     const layer = createLayer('Background', w, h, bg);
+    const now = Date.now();
+    const thumbnail = document.createElement('canvas'); thumbnail.width = 300; thumbnail.height = 200;
+    thumbnail.getContext('2d')!.drawImage(layer.canvas, 0, 0, 300, 200);
+    const initialProject: Project = {
+      id, name: newName.trim() || 'Untitled', width: w, height: h,
+      layers: [{ id: layer.id, name: layer.name, visible: true, opacity: 1, blendMode: 'source-over', dataURL: layer.canvas.toDataURL(), locked: false }],
+      thumbnail: thumbnail.toDataURL(), updatedAt: now, createdAt: now
+    };
     currentProjectId.current = id;
-    setCurrentProject({ id, name: newName || 'Untitled', width: w, height: h, layers: [], thumbnail: '', updatedAt: Date.now(), createdAt: Date.now() });
+    setCurrentProject(initialProject);
     setLayers([layer]); setActiveLayerId(layer.id); setUndoStack([]); setRedoStack([]);
     setShowNew(false); setView('draw');
+    saveProject(initialProject).then(refreshProjects).catch(() => setSaveStatus('Storage unavailable'));
     setTimeout(() => { if (canvasRef.current) { canvasRef.current.width = w; canvasRef.current.height = h; setCanvasSize({ w, h }); } }, 50);
   };
 
@@ -596,19 +605,23 @@ const mergeDown = () => {
 
   const mergeVisible = () => {
     if (layers.length < 2) return;
-    const base = layers[0];
+    const visibleLayers = layers.filter(l => l.visible);
+    if (visibleLayers.length < 2) return;
+    const firstVisibleIndex = layers.findIndex(l => l.visible);
+    const base = visibleLayers[0];
     const mergedCanvas = document.createElement('canvas');
     mergedCanvas.width = base.canvas.width; mergedCanvas.height = base.canvas.height;
     const ctx = mergedCanvas.getContext('2d')!;
-    layers.forEach(l => {
-      if (!l.visible) return;
+    visibleLayers.forEach(l => {
       ctx.globalAlpha = l.opacity;
       ctx.globalCompositeOperation = l.blendMode;
       ctx.drawImage(l.canvas, 0, 0);
     });
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-    const merged = { ...base, name: 'Merged artwork', canvas: mergedCanvas, visible: true, opacity: 1, blendMode: 'source-over' as GlobalCompositeOperation, locked: false };
-    setLayers([merged]); setActiveLayerId(merged.id); setUndoStack([]); setRedoStack([]);
+    const merged = { ...base, name: 'Merged visible', canvas: mergedCanvas, visible: true, opacity: 1, blendMode: 'source-over' as GlobalCompositeOperation, locked: false };
+    const hiddenBelow = layers.slice(0, firstVisibleIndex).filter(l => !l.visible);
+    const hiddenAbove = layers.slice(firstVisibleIndex + 1).filter(l => !l.visible);
+    setLayers([...hiddenBelow, merged, ...hiddenAbove]); setActiveLayerId(merged.id); setUndoStack([]); setRedoStack([]);
   };
 
 
