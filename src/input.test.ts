@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BRUSHES, BRUSH_CATEGORIES } from './brushes';
-import { canContinueStroke, getStrokeSteps, normalizePressure, shouldIgnoreTouch } from './input';
+import { canContinueStroke, getStrokeSteps, invertCanvasPoint, normalizePressure, shouldIgnoreTouch } from './input';
 
 describe('brush library', () => {
   it('has a dedicated Basic section with the expected everyday tools', () => {
@@ -48,5 +48,21 @@ describe('drawing input', () => {
     expect(getStrokeSteps(100, 20, 0.1)).toBe(50);
     expect(getStrokeSteps(100, 0, 0.1)).toBe(100);
     expect(getStrokeSteps(-1, 20, 0.1)).toBe(1);
+  });
+});
+
+describe('canvas coordinate transforms', () => {
+  it('maps untransformed canvas coordinates unchanged', () => {
+    expect(invertCanvasPoint(12, -8, 1, 0, 0, 1)).toEqual({ x: 12, y: -8 });
+  });
+
+  it('undoes zoom without applying pan translation twice', () => {
+    expect(invertCanvasPoint(30, 18, 2, 0, 0, 2)).toEqual({ x: 15, y: 9 });
+  });
+
+  it('undoes rotation and non-uniform scale', () => {
+    const point = invertCanvasPoint(0, 20, 0, 2, -3, 0);
+    expect(point.x).toBeCloseTo(-20 / 3);
+    expect(point.y).toBeCloseTo(0);
   });
 });
