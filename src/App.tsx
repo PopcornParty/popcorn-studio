@@ -18,7 +18,7 @@ interface Project {
   timelapse?: {t: number; dataURL: string}[];
 }
 import { BRUSHES, BRUSH_CATEGORIES, type Brush } from './brushes';
-import { canContinueStroke, getStrokeSteps, normalizePressure, shouldIgnoreTouch } from './input';
+import { canContinueStroke, getStrokeSteps, invertCanvasPoint, normalizePressure, shouldIgnoreTouch } from './input';
 
 const CATEGORIES = ['All', ...BRUSH_CATEGORIES];
 const PRESETS = [{ name: 'Square', w: 1024, h: 1024 }, { name: 'Portrait', w: 1080, h: 1920 }, { name: 'Landscape', w: 1920, h: 1080 }, { name: '1080p', w: 1920, h: 1080 }];
@@ -351,10 +351,11 @@ function App() {
     const cssHeight = c.offsetHeight || c.height;
     const computed = getComputedStyle(c).transform;
     const matrix = computed && computed !== 'none' ? new DOMMatrix(computed) : new DOMMatrix();
-    const point = new DOMPoint(
+    const point = invertCanvasPoint(
       e.clientX - (r.left + r.width / 2),
-      e.clientY - (r.top + r.height / 2)
-    ).matrixTransform(matrix.inverse());
+      e.clientY - (r.top + r.height / 2),
+      matrix.a, matrix.b, matrix.c, matrix.d
+    );
     return {
       x: (point.x + cssWidth / 2) * c.width / cssWidth,
       y: (point.y + cssHeight / 2) * c.height / cssHeight,
