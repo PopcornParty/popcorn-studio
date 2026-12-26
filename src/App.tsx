@@ -349,7 +349,7 @@ function App() {
     // This keeps Pencil strokes aligned while zooming, panning, or rotating the canvas.
     const cssWidth = c.offsetWidth || c.width;
     const cssHeight = c.offsetHeight || c.height;
-    const computed = getComputedStyle(c).transform;
+    const computed = getComputedStyle(c.parentElement || c).transform;
     const matrix = computed && computed !== 'none' ? new DOMMatrix(computed) : new DOMMatrix();
     const point = invertCanvasPoint(
       e.clientX - (r.left + r.width / 2),
@@ -1059,15 +1059,15 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
             </div>
           </div>
           <div className="canvas-wrap">
-            <div style={{ position: 'relative', display: 'inline-block' }}>
-            <canvas ref={canvasRef} className="drawing-canvas" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom}) rotate(${rotation}deg)`, transformOrigin: 'center' }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onWheel={onWheel} />
+            <div className="canvas-transform-wrap" style={{ position: 'relative', display: 'inline-block', transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom}) rotate(${rotation}deg)`, transformOrigin: 'center' }}>
+            <canvas ref={canvasRef} className="drawing-canvas" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onWheel={onWheel} />
               {transformMode && transformCanvas.current && (
                 <div style={{
                   position: 'absolute',
-                  left: transformState.x,
-                  top: transformState.y,
-                  width: transformCanvas.current.width * transformState.scaleX,
-                  height: transformCanvas.current.height * transformState.scaleY,
+                  left: `${(transformState.x / (canvasRef.current?.width || 1)) * 100}%`,
+                  top: `${(transformState.y / (canvasRef.current?.height || 1)) * 100}%`,
+                  width: `${(transformCanvas.current.width * transformState.scaleX / (canvasRef.current?.width || 1)) * 100}%`,
+                  height: `${(transformCanvas.current.height * transformState.scaleY / (canvasRef.current?.height || 1)) * 100}%`,
                   transform: `rotate(${transformState.rot}deg) scaleX(${transformState.flipH ? -1 : 1}) scaleY(${transformState.flipV ? -1 : 1})`,
                   transformOrigin: 'center',
                   border: '1px dashed #ff6b35',
@@ -1078,9 +1078,8 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
                 onPointerDown={e => { e.stopPropagation(); (e.target as HTMLElement).setPointerCapture(e.pointerId); }}
                 onPointerMove={e => {
                   if (e.buttons) {
-                    const r = (e.currentTarget as HTMLElement).parentElement!.getBoundingClientRect();
-                    const scale = (canvasRef.current!.width / r.width);
-                    setTransformState(s => ({...s, x: (e.clientX - r.left) * scale - (transformCanvas.current!.width * s.scaleX)/2, y: (e.clientY - r.top) * scale - (transformCanvas.current!.height * s.scaleY)/2 }));
+                    const { x, y } = getCoords(e);
+                    setTransformState(s => ({...s, x: x - (transformCanvas.current!.width * s.scaleX)/2, y: y - (transformCanvas.current!.height * s.scaleY)/2 }));
                   }
                 }}
                 />
