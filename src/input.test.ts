@@ -17,8 +17,20 @@ describe('brush library', () => {
     expect(new Set(BRUSHES.map(b => b.type)).size).toBeGreaterThanOrEqual(10);
   });
 
-  it('marks the Basic eraser as an eraser tool', () => {
-    expect(BRUSHES.find(b => b.name === 'Eraser' && b.category === 'Basic')?.isEraser).toBe(true);
+  it('gives the Basic tools different rendering types', () => {
+    const basic = (name: string) => BRUSHES.find(b => b.name === name && b.category === 'Basic');
+    expect(basic('Paint Brush')?.type).toBe('paint');
+    expect(basic('Flat Paint Brush')?.type).toBe('flat');
+    expect(basic('Spray Paint')?.type).toBe('spray');
+    expect(basic('Airbrush')?.type).toBe('airbrush');
+    expect(basic('Watercolour Wash')?.type).toBe('watercolor');
+  });
+
+  it('marks all named eraser presets as erasers', () => {
+    const erasers = BRUSHES.filter(b => b.name.toLowerCase().includes('eraser'));
+    expect(erasers.length).toBeGreaterThan(1);
+    expect(erasers.every(b => b.isEraser)).toBe(true);
+    expect(erasers.find(b => b.name === 'Soft Eraser')?.type).toBe('soft');
   });
 });
 
