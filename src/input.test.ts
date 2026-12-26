@@ -38,7 +38,9 @@ describe('drawing input', () => {
   it('allows finger drawing unless an Apple Pencil is currently active', () => {
     expect(shouldIgnoreTouch('touch', [])).toBe(false);
     expect(shouldIgnoreTouch('touch', ['pen'])).toBe(true);
+    expect(shouldIgnoreTouch('touch', ['touch', 'pen'])).toBe(true);
     expect(shouldIgnoreTouch('pen', ['touch'])).toBe(false);
+    expect(shouldIgnoreTouch('mouse', ['pen'])).toBe(false);
   });
 
   it('uses full brush pressure for fingers and mouse, and pen pressure for Pencil', () => {
