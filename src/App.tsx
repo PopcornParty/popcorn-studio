@@ -17,7 +17,7 @@ interface Project {
   currentFrame?: number;
   timelapse?: {t: number; dataURL: string}[];
 }
-import { BRUSHES, BRUSH_CATEGORIES, type Brush } from './brushes';
+import { BRUSHES, BRUSH_CATEGORIES, createBrushPreviewRandom, type Brush } from './brushes';
 import { canContinueStroke, getStrokeSteps, invertCanvasPoint, normalizePressure, shouldIgnoreTouch } from './input';
 
 const CATEGORIES = ['All', ...BRUSH_CATEGORIES];
@@ -1048,12 +1048,13 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
                   <canvas width={48} height={24} style={{ borderRadius: 4, background: '#fff', border: '1px solid #444' }} ref={el => {
                     if (!el) return;
                     const c = el.getContext('2d')!;
+                    const random = createBrushPreviewRandom(b.id);
                     c.clearRect(0,0,48,24);
                     c.fillStyle = '#fff'; c.fillRect(0,0,48,24);
                     c.strokeStyle = '#292929'; c.fillStyle = '#292929';
                     c.lineCap = 'round'; c.lineJoin = 'round';
                     if (b.type === 'spray' || b.type === 'particle' || b.type === 'texture' || b.type === 'comic') {
-                      for (let i = 0; i < 22; i++) { const x = 5 + Math.random()*38, y = 3 + Math.random()*18; c.globalAlpha = .25 + Math.random()*.7; c.beginPath(); c.arc(x,y,b.type === 'spray' ? .7 : 1.1,0,Math.PI*2); c.fill(); }
+                      for (let i = 0; i < 22; i++) { const x = 5 + random()*38, y = 3 + random()*18; c.globalAlpha = .25 + random()*.7; c.beginPath(); c.arc(x,y,b.type === 'spray' ? .7 : 1.1,0,Math.PI*2); c.fill(); }
                     } else if (b.type === 'flat') {
                       c.save(); c.translate(24,12); c.rotate(-.2); c.fillRect(-18,-4,36,8); c.restore();
                     } else if (b.type === 'marker') {
