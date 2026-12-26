@@ -5,16 +5,16 @@ Professional browser-based digital art application.
 ## Features
 
 ### Drawing
-- 200 brushes across 10 categories with type-specific rendering (pencil grain, ink, paint, watercolour, airbrush, particles, blend, etc.)
+- 210 brushes across 11 categories with type-specific rendering (pencil grain, ink, paint, watercolour, airbrush, particles, blend, etc.)
 - Brush settings: size, opacity, spacing, hardness, scatter, rotation, flow
 - Pressure sensitivity where the browser supports it (including Apple Pencil in compatible Safari versions)
 - Professional ColorStudio (HSV, palettes, harmony, eyedropper)
-- Multi-touch pinch-zoom, pan, and rotation (two-finger gestures)
+- Two-finger pinch-zoom, pan, and rotation
 - Undo / Redo
 
 ### iPad & Apple Pencil
 - Apple Pencil pressure-aware brush size and opacity where Safari exposes pen pressure
-- Pencil-only drawing with finger gestures reserved for pinch zoom, pan, and canvas rotation
+- Single-finger drawing with two-finger navigation; Apple Pencil input takes priority over palm contacts
 - Touch-first floating toolbar with quick brush / eraser / eyedropper, undo / redo, colour, brush size, and opacity
 - Transform-aware stroke coordinates while zooming, panning, and rotating
 - iPad safe-area spacing and tablet-sized controls; desktop and phone layouts remain responsive
