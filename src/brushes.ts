@@ -53,7 +53,8 @@ function generateBrushes(): Brush[] {
   const add = (category: string, names: string[], type: BrushType | BrushType[], base: Partial<Brush>) => {
     names.forEach((name, i) => {
       const variation = (i % 5) / 5;
-      const selectedType = Array.isArray(type) ? type[i % type.length] : type;
+      const lowerName = name.toLowerCase();
+      const selectedType: BrushType = lowerName.includes('soft eraser') ? 'soft' : lowerName.includes('eraser') ? 'round' : Array.isArray(type) ? type[i % type.length] : type;
       brushes.push({
         id: `b${id++}`,
         name,
@@ -67,6 +68,7 @@ function generateBrushes(): Brush[] {
         rotation: (i * 15) % 360,
         flow: Math.min(1, (base.flow || 0.8) + variation * 0.1),
         type: selectedType,
+        isEraser: lowerName.includes('eraser') || undefined,
         grain: variation,
         pressureMin: 0.2 + variation * 0.3,
         ...base,
