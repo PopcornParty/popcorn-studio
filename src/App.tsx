@@ -94,7 +94,7 @@ function App() {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [rotation, setRotation] = useState(0);
-  const pointers = useRef<Map<number, {x: number; y: number}>>(new Map());
+  const pointers = useRef<Map<number, {x: number; y: number; type: string}>>(new Map());
   const gestureStart = useRef<{ dist: number; angle: number; mid: {x:number;y:number}; zoom: number; rot: number; pan: {x:number;y:number} } | null>(null);
   const isGesturing = useRef(false);
   const selectionPath = useRef<{x:number;y:number}[]>([]);
@@ -205,7 +205,7 @@ function App() {
   };
 
   const drawStamp = (ctx: CanvasRenderingContext2D, x: number, y: number, brush: Brush, size: number, op: number, col: string, pressure = 0.5) => {
-    const pSize = size * (0.35 + pressure * 0.65);
+    const pSize = size * (0.2 + pressure * 0.8);
     const pOp = Math.min(1, op * (0.4 + pressure * 0.6) * (brush.flow || 1));
     ctx.save();
     ctx.globalAlpha = pOp * alpha;
@@ -288,7 +288,7 @@ function App() {
     return {
       x: (e.clientX - r.left) * scaleX,
       y: (e.clientY - r.top) * scaleY,
-      pressure: (e as PointerEvent).pressure || 0.5
+      pressure: (e as PointerEvent).pointerType === 'pen' ? Math.max(0.03, (e as PointerEvent).pressure || 0.03) : 0.5
     };
   };
 
@@ -312,8 +312,21 @@ function App() {
   const onPointerDown = (e: React.PointerEvent) => {
     e.preventDefault();
     const canvas = canvasRef.current!;
+    if (e.pointerType === 'touch' && drawingPointerId.current !== null) return;
     canvas.setPointerCapture(e.pointerId);
-    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+    // A resting palm must never interrupt an active Pencil stroke. When the Pencil
+    // becomes active, discard any one-finger touch contacts already on the glass.
+    if (e.pointerType === 'pen') {
+      for (const [id, pointer] of pointers.current) {
+        if (id !== e.pointerId && pointer.type === 'touch') {
+          pointers.current.delete(id);
+          try { canvas.releasePointerCapture(id); } catch {}
+        }
+      }
+      isGesturing.current = false;
+      gestureStart.current = null;
+    }
     if (pointers.current.size >= 2) {
       isGesturing.current = true;
       setIsDrawing(false);
@@ -328,6 +341,8 @@ function App() {
       };
       return;
     }
+    // Fingers are reserved for canvas navigation; only Pencil or mouse input draws.
+    if (e.pointerType === 'touch') return;
     if (isGesturing.current) return;
     drawingPointerId.current = e.pointerId;
     if (tool === 'picker') {
@@ -354,12 +369,12 @@ function App() {
 
   const onPointerMove = (e: React.PointerEvent) => {
     if (!pointers.current.has(e.pointerId)) return;
-    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
     if (pointers.current.size >= 2 && isGesturing.current) {
       updateGesture();
       return;
     }
-    if (isGesturing.current || !isDrawing) return;
+    if (e.pointerType === 'touch' || isGesturing.current || !isDrawing) return;
     if (selectTool !== 'none') {
       const { x, y } = getCoords(e);
       selectionPath.current.push({ x, y });
@@ -368,27 +383,33 @@ function App() {
     }
     if (drawingPointerId.current !== e.pointerId) return;
     const layer = getActive(); if (!layer || layer.locked || !lastPoint.current) return;
-    const { x, y, pressure } = getCoords(e);
-    const dx = x - lastPoint.current.x, dy = y - lastPoint.current.y;
-    const dist = Math.hypot(dx, dy);
-    const step = Math.max(1, brushSize * brushSpacing);
-    const steps = Math.max(1, Math.floor(dist / step));
     const ctx = layer.canvas.getContext('2d')!;
-    for (let i = 1; i <= steps; i++) {
-      const t = i / steps;
-      drawStamp(ctx, lastPoint.current.x + dx * t, lastPoint.current.y + dy * t, { ...selectedBrush, hardness: brushHardness, scatter: brushScatter, rotation: brushRotation, flow: brushFlow }, brushSize, opacity, color, pressure);
+    const native = e.nativeEvent;
+    const samples = typeof native.getCoalescedEvents === 'function' ? native.getCoalescedEvents() : [native];
+    for (const sample of samples) {
+      const { x, y, pressure } = getCoords(sample);
+      const dx = x - lastPoint.current.x, dy = y - lastPoint.current.y;
+      const dist = Math.hypot(dx, dy);
+      const step = Math.max(1, brushSize * brushSpacing);
+      const steps = Math.max(1, Math.ceil(dist / step));
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        drawStamp(ctx, lastPoint.current.x + dx * t, lastPoint.current.y + dy * t, { ...selectedBrush, hardness: brushHardness, scatter: brushScatter, rotation: brushRotation, flow: brushFlow }, brushSize, opacity, color, pressure);
+      }
+      lastPoint.current = { x, y };
     }
-    lastPoint.current = { x, y };
     composite();
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
+    const wasDrawingPointer = drawingPointerId.current === e.pointerId;
     pointers.current.delete(e.pointerId);
     if (canvasRef.current) { try { canvasRef.current.releasePointerCapture(e.pointerId); } catch {} }
     if (pointers.current.size < 2) {
       isGesturing.current = false;
       gestureStart.current = null;
     }
+    if (!wasDrawingPointer) return;
     if (selectTool !== 'none' && selectionPath.current.length > 2) {
       const path = [...selectionPath.current];
       const xs = path.map(p => p.x), ys = path.map(p => p.y);
