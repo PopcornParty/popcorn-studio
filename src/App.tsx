@@ -73,7 +73,7 @@ function App() {
   const [recentBrushes, setRecentBrushes] = useState<string[]>([]);
   const [color, setColor] = useState('#000000');
   const [alpha, setAlpha] = useState(1);
-  const [category, setCategory] = useState('All');
+  const [category, setCategory] = useState('Basic');
   const [brushSearch, setBrushSearch] = useState('');
   const [leftOpen, setLeftOpen] = useState(false);
   const [rightOpen, setRightOpen] = useState(false);
@@ -204,77 +204,103 @@ function App() {
     const img = new Image(); img.onload = () => { const ctx = layer.canvas.getContext('2d')!; ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height); ctx.drawImage(img, 0, 0); composite(); }; img.src = nextData;
   };
 
-  const drawStamp = (ctx: CanvasRenderingContext2D, x: number, y: number, brush: Brush, size: number, op: number, col: string, pressure = 0.5) => {
-    const pSize = size * (0.2 + pressure * 0.8);
-    const pOp = Math.min(1, op * (0.4 + pressure * 0.6) * (brush.flow || 1));
-    ctx.save();
-    ctx.globalAlpha = pOp * alpha;
-    if (brush.isEraser || tool === 'eraser') {
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.fillStyle = 'rgba(0,0,0,1)';
-    } else {
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = col;
-    }
-    const s = pSize;
+  const drawStamp = (ctx: CanvasRenderingContext2D, x: number, y: number, brush: Brush, size: number, op: number, col: string, pressure = 1) => {
+    const p = Math.max(0.03, Math.min(1, pressure));
+    const s = Math.max(0.5, size * (0.2 + p * 0.8));
+    const strength = Math.max(0, Math.min(1, op * (0.4 + p * 0.6) * (brush.flow ?? 1) * alpha));
     const type = brush.type;
-    if (type === 'ink' || type === 'round' || type === 'calligraphic') {
-      ctx.beginPath();
-      if (type === 'calligraphic') {
-        ctx.ellipse(x, y, s * 0.6, s * 0.25, (brush.rotation || 0) * Math.PI / 180, 0, Math.PI * 2);
-      } else {
-        ctx.arc(x, y, s / 2, 0, Math.PI * 2);
+    const erasing = brush.isEraser || tool === 'eraser';
+    ctx.save();
+    ctx.globalAlpha = strength;
+    ctx.globalCompositeOperation = erasing ? 'destination-out' : 'source-over';
+    ctx.fillStyle = col;
+    ctx.strokeStyle = col;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (erasing || type === 'round' || type === 'ink') {
+      ctx.beginPath(); ctx.arc(x, y, s / 2, 0, Math.PI * 2); ctx.fill();
+    } else if (type === 'calligraphic') {
+      ctx.translate(x, y);
+      ctx.rotate((brush.rotation || 0) * Math.PI / 180);
+      ctx.beginPath(); ctx.ellipse(0, 0, s * 0.62, s * 0.19, 0, 0, Math.PI * 2); ctx.fill();
+    } else if (type === 'flat') {
+      ctx.translate(x, y);
+      ctx.rotate((brush.rotation || 28) * Math.PI / 180);
+      ctx.beginPath(); ctx.roundRect(-s * 0.48, -s * 0.19, s * 0.96, s * 0.38, s * 0.08); ctx.fill();
+      for (let i = -3; i <= 3; i++) {
+        ctx.globalAlpha = strength * 0.32;
+        ctx.fillRect(i * s * 0.105, -s * 0.17, Math.max(0.6, s * 0.018), s * 0.34);
       }
-      ctx.fill();
-    } else if (type === 'pencil' || type === 'grainy' || type === 'charcoal' || type === 'pastel') {
-      const n = 4 + Math.floor((brush.scatter || 0.1) * 12 + (brush.grain || 0) * 8);
-      for (let i = 0; i < n; i++) {
-        const ox = (Math.random() - 0.5) * s * (0.4 + (brush.scatter || 0));
-        const oy = (Math.random() - 0.5) * s * (0.4 + (brush.scatter || 0));
-        ctx.globalAlpha = pOp * alpha * (0.25 + Math.random() * 0.75);
-        ctx.beginPath();
-        ctx.arc(x + ox, y + oy, s * (0.08 + Math.random() * 0.22), 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (type === 'soft' || type === 'airbrush' || type === 'watercolor' || type === 'paint') {
-      const g = ctx.createRadialGradient(x, y, 0, x, y, s / 2);
-      const hard = Math.max(0.05, brush.hardness || 0.3);
-      g.addColorStop(0, col);
-      g.addColorStop(hard, col);
-      g.addColorStop(1, 'transparent');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(x, y, s / 2, 0, Math.PI * 2);
-      ctx.fill();
-      if (type === 'watercolor' || type === 'paint') {
-        ctx.globalAlpha *= 0.4;
-        ctx.beginPath();
-        ctx.arc(x, y, s * 0.7, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (type === 'particle' || type === 'comic' || type === 'texture') {
-      const count = 2 + Math.floor((brush.scatter || 0.3) * 18);
+    } else if (type === 'marker') {
+      ctx.globalCompositeOperation = erasing ? 'destination-out' : 'multiply';
+      ctx.globalAlpha = strength * 0.62;
+      ctx.translate(x, y);
+      ctx.rotate((brush.rotation || 0) * Math.PI / 180);
+      ctx.beginPath(); ctx.roundRect(-s * 0.46, -s * 0.3, s * 0.92, s * 0.6, s * 0.12); ctx.fill();
+    } else if (type === 'spray') {
+      const count = Math.max(18, Math.min(110, Math.round(s * (brush.scatter || 0.7) * 1.8)));
       for (let i = 0; i < count; i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const dist = Math.random() * s * (brush.scatter || 0.4) * 2;
-        ctx.globalAlpha = pOp * alpha * (0.3 + Math.random() * 0.7);
-        ctx.beginPath();
-        ctx.arc(x + Math.cos(ang) * dist, y + Math.sin(ang) * dist, s * (0.06 + Math.random() * 0.15), 0, Math.PI * 2);
-        ctx.fill();
+        const angle = Math.random() * Math.PI * 2;
+        const radius = Math.sqrt(Math.random()) * s * 0.72;
+        const dot = Math.max(0.45, s * (0.008 + Math.random() * 0.018));
+        ctx.globalAlpha = strength * (0.18 + Math.random() * 0.62);
+        ctx.beginPath(); ctx.arc(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, dot, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (type === 'airbrush' || type === 'soft') {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, s / 2);
+      g.addColorStop(0, col); g.addColorStop(Math.max(0.05, brush.hardness || 0.08), col); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.globalAlpha = strength;
+      ctx.beginPath(); ctx.arc(x, y, s / 2, 0, Math.PI * 2); ctx.fill();
+    } else if (type === 'watercolor') {
+      ctx.globalAlpha = strength * 0.22;
+      for (let i = 0; i < 5; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.random() * s * 0.24;
+        const rx = s * (0.24 + Math.random() * 0.2);
+        const ry = s * (0.2 + Math.random() * 0.2);
+        ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * r, y + Math.sin(a) * r, rx, ry, a, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = strength * 0.12;
+      ctx.beginPath(); ctx.arc(x, y, s * 0.53, 0, Math.PI * 2); ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, s * 0.025); ctx.stroke();
+    } else if (type === 'paint') {
+      ctx.globalAlpha = strength * 0.8;
+      ctx.beginPath(); ctx.arc(x, y, s * 0.43, 0, Math.PI * 2); ctx.fill();
+      for (let i = 0; i < 9; i++) {
+        const offset = (i - 4) * s * 0.085;
+        ctx.globalAlpha = strength * (0.28 + Math.random() * 0.28);
+        ctx.lineWidth = Math.max(1, s * (0.035 + Math.random() * 0.025));
+        ctx.beginPath(); ctx.moveTo(x + offset, y - s * 0.38); ctx.lineTo(x + offset + (Math.random() - 0.5) * s * 0.08, y + s * 0.38); ctx.stroke();
+      }
+    } else if (type === 'dry' || type === 'pencil' || type === 'grainy' || type === 'charcoal' || type === 'pastel') {
+      const count = type === 'dry' ? 13 : 7 + Math.floor((brush.grain || 0.2) * 14);
+      for (let i = 0; i < count; i++) {
+        const ox = (Math.random() - 0.5) * s * (type === 'dry' ? 0.9 : 0.62);
+        const oy = (Math.random() - 0.5) * s * 0.6;
+        ctx.globalAlpha = strength * (0.18 + Math.random() * (type === 'pencil' ? 0.42 : 0.72));
+        if (type === 'dry') {
+          ctx.lineWidth = Math.max(0.5, s * (0.012 + Math.random() * 0.025));
+          ctx.beginPath(); ctx.moveTo(x + ox, y + oy - s * 0.38); ctx.lineTo(x + ox + s * 0.12, y + oy + s * 0.38); ctx.stroke();
+        } else {
+          ctx.beginPath(); ctx.arc(x + ox, y + oy, Math.max(0.35, s * (0.025 + Math.random() * 0.075)), 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    } else if (type === 'particle' || type === 'comic' || type === 'texture' || type === 'textured') {
+      const count = 5 + Math.floor((brush.scatter || 0.3) * 32);
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = Math.sqrt(Math.random()) * s * (0.25 + (brush.scatter || 0.3));
+        ctx.globalAlpha = strength * (0.25 + Math.random() * 0.65);
+        const dot = Math.max(0.5, s * (0.025 + Math.random() * 0.1));
+        ctx.beginPath(); ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, dot, 0, Math.PI * 2); ctx.fill();
       }
     } else if (type === 'blend') {
       const g = ctx.createRadialGradient(x, y, 0, x, y, s / 2);
-      g.addColorStop(0, 'rgba(255,255,255,0.3)');
-      g.addColorStop(1, 'transparent');
-      ctx.globalCompositeOperation = 'source-atop';
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(x, y, s / 2, 0, Math.PI * 2);
-      ctx.fill();
+      g.addColorStop(0, 'rgba(255,255,255,0.16)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, s / 2, 0, Math.PI * 2); ctx.fill();
     } else {
-      ctx.beginPath();
-      ctx.arc(x, y, s / 2, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, s / 2, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   };
@@ -295,7 +321,7 @@ function App() {
     return {
       x: (point.x + cssWidth / 2) * c.width / cssWidth,
       y: (point.y + cssHeight / 2) * c.height / cssHeight,
-      pressure: (e as PointerEvent).pointerType === 'pen' ? Math.max(0.03, (e as PointerEvent).pressure || 0.03) : 0.5
+      pressure: (e as PointerEvent).pointerType === 'pen' ? Math.max(0.03, (e as PointerEvent).pressure || 0.03) : 1
     };
   };
 
@@ -319,7 +345,8 @@ function App() {
   const onPointerDown = (e: React.PointerEvent) => {
     e.preventDefault();
     const canvas = canvasRef.current!;
-    if (e.pointerType === 'touch' && drawingPointerId.current !== null) return;
+    // Pencil takes priority over incidental palm contacts; otherwise one finger draws.
+    if (e.pointerType === 'touch' && Array.from(pointers.current.values()).some(pointer => pointer.type === 'pen')) return;
     canvas.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
     // A resting palm must never interrupt an active Pencil stroke. When the Pencil
@@ -348,8 +375,7 @@ function App() {
       };
       return;
     }
-    // Fingers are reserved for canvas navigation; only Pencil or mouse input draws.
-    if (e.pointerType === 'touch') return;
+    // One finger / Pencil / mouse draws. A second touch switches to navigation gestures.
     if (isGesturing.current) return;
     drawingPointerId.current = e.pointerId;
     if (tool === 'picker') {
@@ -381,7 +407,7 @@ function App() {
       updateGesture();
       return;
     }
-    if (e.pointerType === 'touch' || isGesturing.current || !isDrawing) return;
+    if (isGesturing.current || !isDrawing || drawingPointerId.current !== e.pointerId) return;
     if (selectTool !== 'none') {
       const { x, y } = getCoords(e);
       selectionPath.current.push({ x, y });
@@ -794,7 +820,7 @@ const exportGIF = async () => {
 
 const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category === category) && b.name.toLowerCase().includes(brushSearch.toLowerCase()));
   const filteredProjects = projects.filter(p => p.name.toLowerCase().includes(search.toLowerCase())).sort((a, b) => sortBy === 'name' ? a.name.localeCompare(b.name) : sortBy === 'created' ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt);
-  const selectBrush = (b: Brush) => { setSelectedBrush(b); setBrushSize(b.size); setOpacity(b.opacity); setBrushSpacing(b.spacing); setBrushHardness(b.hardness); setBrushScatter(b.scatter); setTool(b.isEraser ? 'eraser' : 'brush'); setLeftOpen(false); };
+  const selectBrush = (b: Brush) => { setSelectedBrush(b); setBrushSize(b.size); setOpacity(b.opacity); setBrushSpacing(b.spacing); setBrushHardness(b.hardness); setBrushScatter(b.scatter); setBrushRotation(b.rotation || 0); setBrushFlow(b.flow ?? 1); setRecentBrushes(prev => [b.id, ...prev.filter(id => id !== b.id)].slice(0, 12)); setTool(b.isEraser ? 'eraser' : 'brush'); setLeftOpen(false); };
 
   if (view === 'home') {
     return (
