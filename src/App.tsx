@@ -540,11 +540,14 @@ function App() {
   };
 
 const onPointerCancel = (e: React.PointerEvent) => {
+    // Clear Pencil priority even if the browser already removed this pointer
+    // from our map before delivering cancellation/lost-capture.
+    const wasTrackedPointer = pointers.current.has(e.pointerId);
+    const wasPenPointer = activePenPointers.current.delete(e.pointerId);
+    const wasDrawingPointer = drawingPointerId.current === e.pointerId;
+    if (!wasTrackedPointer && !wasPenPointer && !wasDrawingPointer) return;
     // A cancelled/lost pointer must release the active stroke without treating
     // an incomplete lasso as a finished selection.
-    if (!pointers.current.has(e.pointerId)) return;
-    const wasDrawingPointer = drawingPointerId.current === e.pointerId;
-    activePenPointers.current.delete(e.pointerId);
     pointers.current.delete(e.pointerId);
     if (pointers.current.size < 2) {
       isGesturing.current = false;
