@@ -825,8 +825,18 @@ const mergeDown = () => {
 
   const deleteFrame = (idx: number) => {
     if (frames.length <= 1) return;
-    setFrames(prev => prev.filter((_, i) => i !== idx));
-    setCurrentFrame(Math.max(0, idx - 1));
+    const nextFrames = frames.filter((_, i) => i !== idx);
+    const nextIndex = Math.max(0, Math.min(idx - 1, nextFrames.length - 1));
+    setFrames(nextFrames);
+    setCurrentFrame(nextIndex);
+    const target = nextFrames[nextIndex];
+    const layer = getActive();
+    if (target && layer) {
+      const ctx = layer.canvas.getContext('2d')!;
+      ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+      ctx.drawImage(target.canvas, 0, 0);
+      composite();
+    }
   };
 
   
@@ -936,7 +946,7 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
           <button className={tool === 'picker' ? 'active' : ''} onClick={() => setTool('picker')}>Eyedropper</button>
           <button onClick={() => setLeftOpen(true)}>Brushes</button>
           <button onClick={() => setRightOpen(true)}>Layers</button>
-          <button onClick={() => setSelectTool('none')}>Brush</button>
+          <button onClick={() => setSelectTool('none')} className={selectTool === 'none' ? 'active' : ''}>Exit Select</button>
           <button onClick={() => setSelectTool('rect')} className={selectTool==='rect'?'active':''}>Rect</button>
           <button onClick={() => setSelectTool('ellipse')} className={selectTool==='ellipse'?'active':''}>Ellipse</button>
           <button onClick={() => setSelectTool('lasso')} className={selectTool==='lasso'?'active':''}>Lasso</button>
