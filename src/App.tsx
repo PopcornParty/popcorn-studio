@@ -282,12 +282,19 @@ function App() {
     const getCoords = (e: React.PointerEvent | PointerEvent) => {
     const c = canvasRef.current!;
     const r = c.getBoundingClientRect();
-    // Account for CSS transform (scale + translate; rotation approximated via rect)
-    const scaleX = c.width / r.width;
-    const scaleY = c.height / r.height;
+    // Undo the canvas CSS transform before mapping the point to document pixels.
+    // This keeps Pencil strokes aligned while zooming, panning, or rotating the canvas.
+    const cssWidth = c.offsetWidth || c.width;
+    const cssHeight = c.offsetHeight || c.height;
+    const computed = getComputedStyle(c).transform;
+    const matrix = computed && computed !== 'none' ? new DOMMatrix(computed) : new DOMMatrix();
+    const point = new DOMPoint(
+      e.clientX - (r.left + r.width / 2),
+      e.clientY - (r.top + r.height / 2)
+    ).matrixTransform(matrix.inverse());
     return {
-      x: (e.clientX - r.left) * scaleX,
-      y: (e.clientY - r.top) * scaleY,
+      x: (point.x + cssWidth / 2) * c.width / cssWidth,
+      y: (point.y + cssHeight / 2) * c.height / cssHeight,
       pressure: (e as PointerEvent).pointerType === 'pen' ? Math.max(0.03, (e as PointerEvent).pressure || 0.03) : 0.5
     };
   };
