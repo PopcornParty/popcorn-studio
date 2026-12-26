@@ -210,7 +210,7 @@ function App() {
     const s = Math.max(0.5, size * (0.2 + p * 0.8));
     const strength = Math.max(0, Math.min(1, op * (0.4 + p * 0.6) * (brush.flow ?? 1) * alpha));
     const type = brush.type;
-    const erasing = brush.isEraser || tool === 'eraser';
+    const erasing = tool === 'eraser';
     ctx.save();
     ctx.globalAlpha = strength;
     ctx.globalCompositeOperation = erasing ? 'destination-out' : 'source-over';
@@ -392,9 +392,10 @@ function App() {
       setIsDrawing(true);
       return;
     }
+    const layer = getActive();
+    if (!layer || layer.locked) { drawingPointerId.current = null; return; }
     pushUndo();
     setIsDrawing(true);
-    const layer = getActive(); if (!layer || layer.locked) return;
     const { x, y, pressure } = getCoords(e);
     lastPoint.current = { x, y };
     drawStamp(layer.canvas.getContext('2d')!, x, y, { ...selectedBrush, hardness: brushHardness, scatter: brushScatter, rotation: brushRotation, flow: brushFlow }, brushSize, opacity, color, pressure);
@@ -838,8 +839,8 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
                 <img src={p.thumbnail || ''} className="project-thumb" alt="" />
                 <div className="project-info"><h3>{p.name}</h3><small>{new Date(p.updatedAt).toLocaleDateString()}</small></div>
                 <div className="project-actions">
-                  <button className="icon-btn" onClick={e => { e.stopPropagation(); const n = prompt('Rename', p.name); if (n) { saveProject({ ...p, name: n, updatedAt: Date.now() }); refreshProjects(); } }}>Rename</button>
-                  <button className="icon-btn" onClick={e => { e.stopPropagation(); if (confirm('Delete this project?')) { deleteProject(p.id); refreshProjects(); } }}>Delete</button>
+                  <button className="icon-btn" onClick={async e => { e.stopPropagation(); const n = prompt('Rename', p.name); if (n) { await saveProject({ ...p, name: n, updatedAt: Date.now() }); await refreshProjects(); } }}>Rename</button>
+                  <button className="icon-btn" onClick={async e => { e.stopPropagation(); if (confirm('Delete this project?')) { await deleteProject(p.id); await refreshProjects(); } }}>Delete</button>
                 </div>
               </div>
             ))}</div>
