@@ -139,7 +139,6 @@ function App() {
     const main = canvasRef.current; if (!main) return;
     const ctx = main.getContext('2d')!;
     ctx.clearRect(0, 0, main.width, main.height);
-    if (!transparent) { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, main.width, main.height); }
     layers.forEach(l => { if (!l.visible) return; ctx.globalAlpha = l.opacity; ctx.globalCompositeOperation = l.blendMode; ctx.drawImage(l.canvas, 0, 0); });
     if (animMode && onion && frames.length > 1) {
       const prev = frames[currentFrame - 1];
@@ -165,8 +164,9 @@ function App() {
       ctx.globalAlpha = 1;
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-  }, [layers, transparent]);
+  }, [layers]);
   useEffect(() => { composite(); }, [layers, composite]);
+  useEffect(() => { if (canvasRef.current && canvasSize.w > 0 && canvasSize.h > 0) composite(); }, [canvasSize, composite]);
   useEffect(() => {
     if (!playing || frames.length === 0) {
       if (playRef.current) cancelAnimationFrame(playRef.current);
@@ -477,7 +477,7 @@ const onPointerCancel = onPointerUp;
     setCurrentProject({ id, name: newName || 'Untitled', width: w, height: h, layers: [], thumbnail: '', updatedAt: Date.now(), createdAt: Date.now() });
     setLayers([layer]); setActiveLayerId(layer.id); setUndoStack([]); setRedoStack([]);
     setShowNew(false); setView('draw');
-    setTimeout(() => { if (canvasRef.current) { canvasRef.current.width = w; canvasRef.current.height = h; setCanvasSize({ w, h }); composite(); } }, 50);
+    setTimeout(() => { if (canvasRef.current) { canvasRef.current.width = w; canvasRef.current.height = h; setCanvasSize({ w, h }); } }, 50);
   };
 
   const openProject = async (p: Project) => {
@@ -514,7 +514,7 @@ const onPointerCancel = onPointerUp;
       setAnimMode(false);
     }
     setView('draw');
-    setTimeout(() => { if (canvasRef.current) { canvasRef.current.width = p.width; canvasRef.current.height = p.height; setCanvasSize({ w: p.width, h: p.height }); composite(); } }, 50);
+    setTimeout(() => { if (canvasRef.current) { canvasRef.current.width = p.width; canvasRef.current.height = p.height; setCanvasSize({ w: p.width, h: p.height }); } }, 50);
   };
 
   const saveCurrent = async () => {
@@ -579,6 +579,7 @@ const mergeDown = () => {
     if (idx <= 0) return;
     const upper = layers[idx];
     const lower = layers[idx - 1];
+    setUndoStack(prev => [...prev.slice(-19), lower.canvas.toDataURL()]); setRedoStack([]);
     const ctx = lower.canvas.getContext('2d')!;
     ctx.globalAlpha = upper.opacity;
     ctx.globalCompositeOperation = upper.blendMode;
@@ -588,27 +589,24 @@ const mergeDown = () => {
     const next = layers.filter(l => l.id !== upper.id);
     setLayers(next);
     setActiveLayerId(lower.id);
-    pushUndo();
     composite();
   };
 
   const mergeVisible = () => {
     if (layers.length < 2) return;
     const base = layers[0];
-    const ctx = base.canvas.getContext('2d')!;
-    ctx.clearRect(0, 0, base.canvas.width, base.canvas.height);
+    const mergedCanvas = document.createElement('canvas');
+    mergedCanvas.width = base.canvas.width; mergedCanvas.height = base.canvas.height;
+    const ctx = mergedCanvas.getContext('2d')!;
     layers.forEach(l => {
       if (!l.visible) return;
       ctx.globalAlpha = l.opacity;
       ctx.globalCompositeOperation = l.blendMode;
       ctx.drawImage(l.canvas, 0, 0);
     });
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
-    setLayers([base]);
-    setActiveLayerId(base.id);
-    pushUndo();
-    composite();
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    const merged = { ...base, name: 'Merged artwork', canvas: mergedCanvas, visible: true, opacity: 1, blendMode: 'source-over' as GlobalCompositeOperation, locked: false };
+    setLayers([merged]); setActiveLayerId(merged.id); setUndoStack([]); setRedoStack([]);
   };
 
 
@@ -1044,7 +1042,7 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
                       {['source-over','multiply','screen','overlay','darken','lighten','color-dodge','color-burn','difference','lighter','destination-over'].map(m => <option key={m} value={m}>{m}</option>)}
                     </select>
                   </div>
-                  <div className="form-group"><label>Layer Opacity: {Math.round((getActive()?.opacity || 1) * 100)}%</label><input type="range" min={0} max={1} step={0.01} value={getActive()?.opacity || 1} onChange={e => setLayers(prev => prev.map(l => l.id === activeLayerId ? { ...l, opacity: +e.target.value } : l))} style={{ width: '100%' }} /></div>
+                  <div className="form-group"><label>Layer Opacity: {Math.round((getActive()?.opacity || 1) * 100)}%</label><input type="range" min={0} max={1} step={0.01} value={getActive()?.opacity ?? 1} onChange={e => setLayers(prev => prev.map(l => l.id === activeLayerId ? { ...l, opacity: +e.target.value } : l))} style={{ width: '100%' }} /></div>
                   <button className="btn-secondary" style={{ width: '100%', marginTop: 8 }} onClick={() => mergeDown()}>Merge Down</button>
                   <button className="btn-secondary" style={{ width: '100%', marginTop: 4 }} onClick={() => mergeVisible()}>Merge Visible</button>
                 </>
