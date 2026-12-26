@@ -1118,7 +1118,7 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
           <div className={`side-panel right ${rightOpen ? 'mobile-open' : ''}`}>
             <div className="panel-header">Layers <button className="icon-btn" onClick={() => setRightOpen(false)}>X</button></div>
             <div className="panel-content">
-              <button className="btn-secondary" style={{ width: '100%', marginBottom: 10 }} onClick={() => { const l = createLayer('Layer ' + (layers.length + 1), canvasRef.current?.width || 1024, canvasRef.current?.height || 1024); setLayers(prev => [...prev, l]); setActiveLayerId(l.id); }}>+ Add Layer</button>
+              <button className="btn-secondary" style={{ width: '100%', marginBottom: 10 }} onClick={() => { const l = createLayer('Layer ' + (layers.length + 1), canvasRef.current?.width || 1024, canvasRef.current?.height || 1024); setLayers(prev => [...prev, l]); setActiveLayerId(l.id); setUndoStack([]); setRedoStack([]); }}>+ Add Layer</button>
               {[...layers].reverse().map(l => (
                 <div key={l.id} className={`layer-item ${l.id === activeLayerId ? 'selected' : ''} ${dragOverId === l.id ? 'drag-over' : ''}`}
                   onClick={() => setActiveLayerId(l.id)}
