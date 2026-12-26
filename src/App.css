@@ -341,3 +341,97 @@ input,select { accent-color:var(--accent); }
 @media (min-width:769px) and (max-width:1366px) {
  .side-panel.mobile-open { width:min(370px,46vw); }
 }
+
+
+/* Grouped pro toolbar */
+.top-bar {
+  min-height:76px;
+  height:76px;
+  padding:15px 12px 7px;
+  align-items:center;
+  gap:0;
+  overflow-x:auto;
+  overflow-y:hidden;
+  scrollbar-width:thin;
+}
+.toolbar-group {
+  position:relative;
+  display:flex;
+  flex:0 0 auto;
+  align-items:center;
+  gap:5px;
+  height:100%;
+  padding:9px 10px 2px;
+  border-right:1px solid #3a3a42;
+}
+.toolbar-label {
+  position:absolute;
+  top:0;
+  left:12px;
+  color:#85858e;
+  font-size:9px;
+  line-height:10px;
+  letter-spacing:.13em;
+  font-weight:700;
+  pointer-events:none;
+}
+.toolbar-group button {
+  min-height:36px;
+  padding:7px 10px;
+  border:1px solid #3a3a42;
+  border-radius:9px;
+  background:linear-gradient(180deg,#29292e,#222226);
+  color:#e7e7eb;
+  font-size:12px;
+}
+.toolbar-group button:disabled { opacity:.32; cursor:not-allowed; }
+.toolbar-group button.active {
+  color:#ff9b76;
+  border-color:rgba(255,107,53,.7);
+  background:rgba(255,107,53,.14);
+}
+.toolbar-group button:hover:not(:disabled) {
+  border-color:#666670;
+  background:#323238;
+}
+.toolbar-inline {
+  display:flex;
+  align-items:center;
+  gap:5px;
+  color:#b9b9c0;
+  font-size:11px;
+  white-space:nowrap;
+}
+.toolbar-inline input[type=number] {
+  width:42px;
+  min-height:32px;
+  padding:4px;
+  border:1px solid #42424a;
+  border-radius:7px;
+  background:#17171a;
+  color:#fff;
+}
+.toolbar-inline input[type=checkbox] { accent-color:var(--accent); }
+.toolbar-status {
+  flex:0 0 auto;
+  margin-left:auto;
+  padding:0 12px;
+  color:#a5a5ad;
+  font-size:11px;
+  white-space:nowrap;
+}
+.toolbar-colour {
+  width:34px!important;
+  min-width:34px;
+  height:34px;
+  padding:0!important;
+  border:2px solid #f2f2f2!important;
+  border-radius:50%!important;
+}
+@media (max-width:768px) {
+  .top-bar { min-height:72px; height:72px; padding:14px 7px 6px; }
+  .toolbar-group { gap:4px; padding-left:7px; padding-right:7px; }
+  .toolbar-group button { min-height:34px; padding:6px 8px; font-size:11px; }
+  .toolbar-label { left:9px; font-size:8px; }
+  .toolbar-status { padding:0 8px; }
+}
