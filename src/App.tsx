@@ -4,6 +4,7 @@ import { ColorStudio } from './ColorStudio';
 import { GIFEncoder, quantize, applyPalette } from 'gifenc';
 
 interface Layer { id: string; name: string; visible: boolean; opacity: number; blendMode: GlobalCompositeOperation; canvas: HTMLCanvasElement; locked: boolean; }
+interface HistoryEntry { layerId: string; dataURL: string; }
 interface Project {
   id: string; name: string; width: number; height: number;
   layers: { id: string; name: string; visible: boolean; opacity: number; blendMode: string; dataURL: string; locked: boolean }[];
@@ -102,8 +103,8 @@ function App() {
   const [isDrawing, setIsDrawing] = useState(false);
   const [recentColors, setRecentColors] = useState<string[]>([]);
   const [favoriteColors, setFavoriteColors] = useState<string[]>(['#ff6b35', '#000000', '#ffffff']);
-  const [undoStack, setUndoStack] = useState<string[]>([]);
-  const [redoStack, setRedoStack] = useState<string[]>([]);
+  const [undoStack, setUndoStack] = useState<HistoryEntry[]>([]);
+  const [redoStack, setRedoStack] = useState<HistoryEntry[]>([]);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [rotation, setRotation] = useState(0);
@@ -203,18 +204,41 @@ function App() {
 
   const getActive = () => layers.find(l => l.id === activeLayerId);
 
-  const pushUndo = () => { const layer = getActive(); if (!layer) return; setUndoStack(prev => [...prev.slice(-19), layer.canvas.toDataURL()]); setRedoStack([]); };
+  const pushUndo = () => {
+    const layer = getActive();
+    if (!layer) return;
+    setUndoStack(prev => [...prev.slice(-19), { layerId: layer.id, dataURL: layer.canvas.toDataURL() }]);
+    setRedoStack([]);
+  };
+  const restoreHistoryEntry = (entry: HistoryEntry, layer: Layer) => {
+    const img = new Image();
+    img.onload = () => {
+      const ctx = layer.canvas.getContext('2d')!;
+      ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+      ctx.drawImage(img, 0, 0);
+      composite();
+    };
+    img.src = entry.dataURL;
+  };
   const undo = () => {
-    if (undoStack.length === 0) return; const layer = getActive(); if (!layer) return;
-    const current = layer.canvas.toDataURL(); setRedoStack(prev => [...prev, current]);
-    const prevData = undoStack[undoStack.length - 1]; setUndoStack(s => s.slice(0, -1));
-    const img = new Image(); img.onload = () => { const ctx = layer.canvas.getContext('2d')!; ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height); ctx.drawImage(img, 0, 0); composite(); }; img.src = prevData;
+    if (undoStack.length === 0) return;
+    const entry = undoStack[undoStack.length - 1];
+    const layer = layers.find(item => item.id === entry.layerId);
+    setUndoStack(stack => stack.slice(0, -1));
+    if (!layer) return;
+    setRedoStack(prev => [...prev, { layerId: layer.id, dataURL: layer.canvas.toDataURL() }]);
+    if (activeLayerId !== layer.id) setActiveLayerId(layer.id);
+    restoreHistoryEntry(entry, layer);
   };
   const redo = () => {
-    if (redoStack.length === 0) return; const layer = getActive(); if (!layer) return;
-    const current = layer.canvas.toDataURL(); setUndoStack(prev => [...prev, current]);
-    const nextData = redoStack[redoStack.length - 1]; setRedoStack(s => s.slice(0, -1));
-    const img = new Image(); img.onload = () => { const ctx = layer.canvas.getContext('2d')!; ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height); ctx.drawImage(img, 0, 0); composite(); }; img.src = nextData;
+    if (redoStack.length === 0) return;
+    const entry = redoStack[redoStack.length - 1];
+    const layer = layers.find(item => item.id === entry.layerId);
+    setRedoStack(stack => stack.slice(0, -1));
+    if (!layer) return;
+    setUndoStack(prev => [...prev, { layerId: layer.id, dataURL: layer.canvas.toDataURL() }]);
+    if (activeLayerId !== layer.id) setActiveLayerId(layer.id);
+    restoreHistoryEntry(entry, layer);
   };
 
   const drawStamp = (ctx: CanvasRenderingContext2D, x: number, y: number, brush: Brush, size: number, op: number, col: string, pressure = 1) => {
@@ -601,7 +625,7 @@ const mergeDown = () => {
     if (idx <= 0) return;
     const upper = layers[idx];
     const lower = layers[idx - 1];
-    setUndoStack(prev => [...prev.slice(-19), lower.canvas.toDataURL()]); setRedoStack([]);
+    setUndoStack(prev => [...prev.slice(-19), { layerId: lower.id, dataURL: lower.canvas.toDataURL() }]); setRedoStack([]);
     const ctx = lower.canvas.getContext('2d')!;
     ctx.globalAlpha = upper.opacity;
     ctx.globalCompositeOperation = upper.blendMode;
@@ -681,6 +705,7 @@ const mergeDown = () => {
     transformCanvas.current = extracted;
     const layer = getActive()!;
     const b = selection.bounds;
+    pushUndo();
     originalPixels.current = layer.canvas.getContext('2d')!.getImageData(b.x, b.y, b.w, b.h);
     // Clear original area
     const ctx = layer.canvas.getContext('2d')!;
@@ -694,7 +719,6 @@ const mergeDown = () => {
     if (!transformCanvas.current || !transformMode) return;
     const layer = getActive();
     if (!layer) return;
-    pushUndo();
     const ctx = layer.canvas.getContext('2d')!;
     const ts = transformState;
     const w = transformCanvas.current.width * ts.scaleX;
@@ -934,7 +958,7 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
           <button onClick={copySelection}>Copy</button>
           <button onClick={cutSelection}>Cut</button>
           <button onClick={() => pasteSelection(false)}>Paste</button>
-          <button onClick={() => pasteSelection(true)}>Paste Layer</button><button onClick={() => { if (selection && selection.bounds) { const l = getActive(); if (l) { const ctx = l.canvas.getContext("2d")!; ctx.clearRect(selection.bounds.x, selection.bounds.y, selection.bounds.w, selection.bounds.h); composite(); pushUndo(); } } }}>Clear Sel</button>
+          <button onClick={() => pasteSelection(true)}>Paste Layer</button><button onClick={() => { if (selection && selection.bounds) { const l = getActive(); if (l) { const ctx = l.canvas.getContext("2d")!; pushUndo(); ctx.clearRect(selection.bounds.x, selection.bounds.y, selection.bounds.w, selection.bounds.h); composite(); } } }}>Clear Sel</button>
           <button onClick={() => setAnimMode(a => !a)} className={animMode ? 'active' : ''}>Anim</button>
           {animMode && <>
             <button onClick={addFrame}>+ Frame</button>
