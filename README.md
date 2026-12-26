@@ -44,7 +44,7 @@ Professional browser-based digital art application.
 - Time-lapse recording of strokes (snapshots on pointer-up) with replay and project persistence
 
 ### Interface
-- Dark professional theme
+- Dark professional theme with grouped file, tools, selection, transform, animation, and view controls
 - Mobile-first bottom sheets, safe-area support, large touch targets
 - PWA-ready
 
@@ -53,6 +53,7 @@ Professional browser-based digital art application.
 ```bash
 npm install
 npm run dev
+npm test
 ```
 
 ## Build & Deploy
@@ -68,12 +69,12 @@ Live site: https://popcornparty.github.io/popcorn-studio/
 - Time-lapse snapshots (stored with project)
 
 ## Known limitations
-- Brush library uses shared rendering engines with distinct parameters and types (not 200 completely unique algorithms)
+- Brush presets use distinct procedural rendering families; they are not 210 separately hand-coded physical paint simulations
 - Full on-canvas transform handles are button-driven
 - Select All / Invert / Expand / Contract / Feather are partial
 - Time-lapse records stroke-end snapshots rather than every pointer event
 - Animated WebP and video export not implemented
-- Multi-touch rotation coordinate mapping is approximate under strong rotation
+- Smudge and blend presets are stylized canvas effects rather than physically simulated paint mixing
 - Large canvases can be memory-heavy
 
 This is a functional professional core suitable for real drawing and simple animation.
