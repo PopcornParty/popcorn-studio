@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { BRUSHES, BRUSH_CATEGORIES } from './brushes';
+import { canContinueStroke, getStrokeSteps, normalizePressure, shouldIgnoreTouch } from './input';
+
+describe('brush library', () => {
+  it('has a dedicated Basic section with the expected everyday tools', () => {
+    expect(BRUSH_CATEGORIES[0]).toBe('Basic');
+    const names = BRUSHES.filter(b => b.category === 'Basic').map(b => b.name);
+    for (const name of ['Pencil', 'Hard Round', 'Soft Round', 'Paint Brush', 'Flat Paint Brush', 'Marker', 'Spray Paint', 'Airbrush', 'Watercolour Wash', 'Eraser']) {
+      expect(names).toContain(name);
+    }
+  });
+
+  it('keeps brush identifiers unique and exposes genuinely varied rendering types', () => {
+    expect(new Set(BRUSHES.map(b => b.id)).size).toBe(BRUSHES.length);
+    expect(BRUSHES.length).toBeGreaterThanOrEqual(210);
+    expect(new Set(BRUSHES.map(b => b.type)).size).toBeGreaterThanOrEqual(10);
+  });
+
+  it('marks the Basic eraser as an eraser tool', () => {
+    expect(BRUSHES.find(b => b.name === 'Eraser' && b.category === 'Basic')?.isEraser).toBe(true);
+  });
+});
+
+describe('drawing input', () => {
+  it('allows finger drawing unless an Apple Pencil is currently active', () => {
+    expect(shouldIgnoreTouch('touch', [])).toBe(false);
+    expect(shouldIgnoreTouch('touch', ['pen'])).toBe(true);
+    expect(shouldIgnoreTouch('pen', ['touch'])).toBe(false);
+  });
+
+  it('uses full brush pressure for fingers and mouse, and pen pressure for Pencil', () => {
+    expect(normalizePressure('touch', 0.2)).toBe(1);
+    expect(normalizePressure('mouse', 0)).toBe(1);
+    expect(normalizePressure('pen', 0.7)).toBe(0.7);
+    expect(normalizePressure('pen', 0)).toBe(0.03);
+  });
+
+  it('stops a stroke during a two-pointer gesture and ignores other pointers', () => {
+    expect(canContinueStroke(4, 4, false, true)).toBe(true);
+    expect(canContinueStroke(4, 4, true, true)).toBe(false);
+    expect(canContinueStroke(5, 4, false, true)).toBe(false);
+    expect(canContinueStroke(4, 4, false, false)).toBe(false);
+  });
+
+  it('calculates safe, gap-resistant interpolation steps', () => {
+    expect(getStrokeSteps(0, 20, 0.1)).toBe(1);
+    expect(getStrokeSteps(100, 20, 0.1)).toBe(50);
+    expect(getStrokeSteps(100, 0, 0.1)).toBe(100);
+    expect(getStrokeSteps(-1, 20, 0.1)).toBe(1);
+  });
+});
