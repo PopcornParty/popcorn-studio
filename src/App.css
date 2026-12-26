@@ -124,3 +124,67 @@ html, body, #root {
 .layer-item.drag-over { border: 2px dashed var(--accent); background: var(--bg-hover); }
 .drawing-canvas { touch-action: none; }
 .canvas-wrap { touch-action: none; }
+
+
+/* iPad + stylus workspace */
+@media (min-width: 769px) and (max-width: 1180px) {
+  .top-bar {
+    min-height: calc(54px + var(--safe-top));
+    height: calc(54px + var(--safe-top));
+    gap: 4px;
+    padding-left: 10px;
+    padding-right: 10px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .top-bar button {
+    min-height: 42px;
+    padding: 9px 12px;
+    font-size: 13px;
+  }
+  .side-panel { display: none; }
+  .side-panel.mobile-open {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: auto;
+    top: var(--safe-top);
+    bottom: calc(66px + var(--safe-bottom));
+    height: auto;
+    max-height: none;
+    width: min(360px, 82vw);
+    z-index: 160;
+    border: 1px solid var(--border);
+    border-radius: 0 16px 16px 0;
+    box-shadow: 0 12px 40px rgba(0,0,0,.55);
+  }
+  .side-panel.right.mobile-open {
+    left: auto;
+    right: 0;
+    border-radius: 16px 0 0 16px;
+  }
+  .mobile-bottom-bar {
+    display: flex;
+    min-height: calc(62px + var(--safe-bottom));
+    height: calc(62px + var(--safe-bottom));
+    padding: 6px 14px var(--safe-bottom);
+    justify-content: center;
+    gap: clamp(12px, 3vw, 34px);
+  }
+  .mobile-bottom-bar button {
+    min-width: 68px;
+    min-height: 48px;
+    font-size: 13px;
+  }
+  .status-bar { display: none; }
+  .canvas-wrap { padding: 12px; }
+  .drawing-canvas { max-width: 100%; max-height: 100%; }
+}
+
+@media (pointer: coarse) {
+  button, .icon-btn, .brush-item, .layer-item, .preset-btn {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .drawing-canvas, .canvas-wrap { touch-action: none; }
+  input[type="range"] { min-height: 30px; }
+}
