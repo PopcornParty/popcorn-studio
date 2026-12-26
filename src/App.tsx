@@ -928,61 +928,85 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
     <div className="app">
       <div className="workspace">
         <div className="top-bar">
-          <button onClick={() => { saveCurrent(); setView('home'); }}>Gallery</button>
-          <button onClick={undo}>Undo</button>
-          <button onClick={redo}>Redo</button>
-          <button onClick={saveCurrent}>Save</button><button onClick={() => exportImage('png')}>PNG</button><button onClick={() => exportImage('jpeg')}>JPG</button>
-          <button onClick={() => setRecording(r => !r)} className={recording ? 'active' : ''}>{recording ? 'Stop Rec' : 'Record'}</button>
-          {timelapse.length > 0 && <button onClick={() => {
-            if (timelapse[replayIndex]) {
-              const img = new Image();
-              img.onload = () => { const l = getActive(); if (l) { l.canvas.getContext('2d')!.drawImage(img, 0, 0); composite(); } };
-              img.src = timelapse[replayIndex].dataURL;
-              setReplayIndex(i => (i + 1) % timelapse.length);
-            }
-          }}>Replay</button>}
-          <span style={{ fontSize: 11, color: dirty ? '#ffaa00' : '#4caf50' }}>{saveStatus}{dirty ? ' *' : ''}</span>
-          <button className={tool === 'brush' ? 'active' : ''} onClick={() => setTool('brush')}>Brush</button>
-          <button className={tool === 'eraser' ? 'active' : ''} onClick={() => setTool('eraser')}>Eraser</button>
-          <button className={tool === 'picker' ? 'active' : ''} onClick={() => setTool('picker')}>Eyedropper</button>
-          <button onClick={() => setLeftOpen(true)}>Brushes</button>
-          <button onClick={() => setRightOpen(true)}>Layers</button>
-          <button onClick={() => setSelectTool('none')} className={selectTool === 'none' ? 'active' : ''}>Exit Select</button>
-          <button onClick={() => setSelectTool('rect')} className={selectTool==='rect'?'active':''}>Rect</button>
-          <button onClick={() => setSelectTool('ellipse')} className={selectTool==='ellipse'?'active':''}>Ellipse</button>
-          <button onClick={() => setSelectTool('lasso')} className={selectTool==='lasso'?'active':''}>Lasso</button>
-          <button onClick={() => {
-            const c = canvasRef.current;
-            if (c) setSelection({ type: 'rect', path: [{x:0,y:0},{x:c.width,y:0},{x:c.width,y:c.height},{x:0,y:c.height}], bounds: {x:0,y:0,w:c.width,h:c.height} });
-          }}>Select All</button>
-          <button onClick={() => setSelection(null)}>Deselect</button>
-          <button onClick={startTransform} disabled={!selection}>Transform</button>
-          {transformMode && <>
-            <button onClick={() => setTransformState(s => ({...s, scaleX: s.scaleX * 1.1, scaleY: s.scaleY * 1.1}))}>Scale +</button>
-            <button onClick={() => setTransformState(s => ({...s, scaleX: s.scaleX / 1.1, scaleY: s.scaleY / 1.1}))}>Scale -</button>
-            <button onClick={() => setTransformState(s => ({...s, rot: s.rot + 15}))}>Rotate</button>
-            <button onClick={() => setTransformState(s => ({...s, flipH: !s.flipH}))}>Flip H</button>
-            <button onClick={() => setTransformState(s => ({...s, flipV: !s.flipV}))}>Flip V</button>
-            <button onClick={applyTransform}>Confirm</button>
-            <button onClick={cancelTransform}>Cancel</button>
-          </>}
-          <button onClick={copySelection}>Copy</button>
-          <button onClick={cutSelection}>Cut</button>
-          <button onClick={() => pasteSelection(false)}>Paste</button>
-          <button onClick={() => pasteSelection(true)}>Paste Layer</button><button onClick={() => { if (selection && selection.bounds) { const l = getActive(); if (l) { const ctx = l.canvas.getContext("2d")!; pushUndo(); ctx.clearRect(selection.bounds.x, selection.bounds.y, selection.bounds.w, selection.bounds.h); composite(); } } }}>Clear Sel</button>
-          <button onClick={() => setAnimMode(a => !a)} className={animMode ? 'active' : ''}>Anim</button>
-          {animMode && <>
-            <button onClick={addFrame}>+ Frame</button>
-            <button onClick={() => setPlaying(p => !p)}>{playing ? 'Pause' : 'Play'}</button>
-            <button onClick={exportGIF}>Export GIF</button><button onClick={exportPNGSequence}>PNG Seq</button>
-            <label style={{ fontSize: 12 }}>FPS <input type="number" value={fps} onChange={e => setFps(+e.target.value)} style={{ width: 40 }} /></label>
-            <label style={{ fontSize: 12 }}><input type="checkbox" checked={loop} onChange={e => setLoop(e.target.checked)} /> Loop</label>
-            <label style={{ fontSize: 12 }}><input type="checkbox" checked={onion} onChange={e => setOnion(e.target.checked)} /> Onion</label>
-          </>}
-          <button onClick={fitCanvas}>Fit</button>
-          <button onClick={() => { setZoom(1); setPan({x:0,y:0}); }}>Reset Zoom</button>
-          <button onClick={() => setRotation(0)}>Reset Rot</button><button onClick={() => setZoom(z => Math.min(5, z*1.2))}>+</button><button onClick={() => setZoom(z => Math.max(0.2, z/1.2))}>-</button><button onClick={() => setColorOpen(true)} style={{ background: color, width: 28, height: 28, borderRadius: 6, border: '1px solid #555' }} />
-          <span style={{ marginLeft: 'auto', fontSize: 12, color: '#aaa' }}>{saveStatus}</span>
+          <div className="toolbar-group">
+            <span className="toolbar-label">FILE</span>
+            <button onClick={() => { saveCurrent(); setView('home'); }}>Gallery</button>
+            <button onClick={undo} disabled={undoStack.length === 0}>Undo</button>
+            <button onClick={redo} disabled={redoStack.length === 0}>Redo</button>
+            <button onClick={saveCurrent}>Save</button>
+            <button onClick={() => exportImage('png')}>PNG</button>
+            <button onClick={() => exportImage('jpeg')}>JPG</button>
+            <button onClick={() => setRecording(r => !r)} className={recording ? 'active' : ''}>{recording ? 'Stop Rec' : 'Record'}</button>
+            {timelapse.length > 0 && <button onClick={() => {
+              if (timelapse[replayIndex]) {
+                const img = new Image();
+                img.onload = () => { const l = getActive(); if (l) { l.canvas.getContext('2d')!.drawImage(img, 0, 0); composite(); } };
+                img.src = timelapse[replayIndex].dataURL;
+                setReplayIndex(i => (i + 1) % timelapse.length);
+              }
+            }}>Replay</button>}
+          </div>
+          <div className="toolbar-group">
+            <span className="toolbar-label">TOOLS</span>
+            <button className={tool === 'brush' ? 'active' : ''} onClick={() => setTool('brush')}>Brush</button>
+            <button className={tool === 'eraser' ? 'active' : ''} onClick={() => setTool('eraser')}>Eraser</button>
+            <button className={tool === 'picker' ? 'active' : ''} onClick={() => setTool('picker')}>Picker</button>
+            <button onClick={() => setLeftOpen(true)}>Brush Library</button>
+            <button onClick={() => setRightOpen(true)}>Layers</button>
+          </div>
+          <div className="toolbar-group">
+            <span className="toolbar-label">SELECT</span>
+            <button onClick={() => setSelectTool('none')} className={selectTool === 'none' ? 'active' : ''}>Exit Select</button>
+            <button onClick={() => setSelectTool('rect')} className={selectTool === 'rect' ? 'active' : ''}>Rectangle</button>
+            <button onClick={() => setSelectTool('ellipse')} className={selectTool === 'ellipse' ? 'active' : ''}>Ellipse</button>
+            <button onClick={() => setSelectTool('lasso')} className={selectTool === 'lasso' ? 'active' : ''}>Lasso</button>
+            <button onClick={() => {
+              const canvas = canvasRef.current;
+              if (canvas) setSelection({ type: 'rect', path: [{x:0,y:0},{x:canvas.width,y:0},{x:canvas.width,y:canvas.height},{x:0,y:canvas.height}], bounds: {x:0,y:0,w:canvas.width,h:canvas.height} });
+            }}>Select All</button>
+            <button onClick={() => setSelection(null)}>Deselect</button>
+            <button onClick={() => { if (selection?.bounds) { const layer = getActive(); if (layer) { pushUndo(); layer.canvas.getContext('2d')!.clearRect(selection.bounds.x, selection.bounds.y, selection.bounds.w, selection.bounds.h); composite(); } } }}>Clear</button>
+          </div>
+          <div className="toolbar-group">
+            <span className="toolbar-label">TRANSFORM</span>
+            <button onClick={startTransform} disabled={!selection}>Transform</button>
+            {transformMode && <>
+              <button onClick={() => setTransformState(s => ({...s, scaleX: s.scaleX * 1.1, scaleY: s.scaleY * 1.1}))}>Scale +</button>
+              <button onClick={() => setTransformState(s => ({...s, scaleX: s.scaleX / 1.1, scaleY: s.scaleY / 1.1}))}>Scale -</button>
+              <button onClick={() => setTransformState(s => ({...s, rot: s.rot + 15}))}>Rotate</button>
+              <button onClick={() => setTransformState(s => ({...s, flipH: !s.flipH}))}>Flip H</button>
+              <button onClick={() => setTransformState(s => ({...s, flipV: !s.flipV}))}>Flip V</button>
+              <button onClick={applyTransform}>Apply</button>
+              <button onClick={cancelTransform}>Cancel</button>
+            </>}
+            <button onClick={copySelection}>Copy</button>
+            <button onClick={cutSelection}>Cut</button>
+            <button onClick={() => pasteSelection(false)}>Paste</button>
+            <button onClick={() => pasteSelection(true)}>Paste Layer</button>
+          </div>
+          <div className="toolbar-group">
+            <span className="toolbar-label">ANIMATION</span>
+            <button onClick={() => setAnimMode(a => !a)} className={animMode ? 'active' : ''}>Timeline</button>
+            {animMode && <>
+              <button onClick={addFrame}>+ Frame</button>
+              <button onClick={() => setPlaying(p => !p)}>{playing ? 'Pause' : 'Play'}</button>
+              <button onClick={exportGIF}>Export GIF</button>
+              <button onClick={exportPNGSequence}>PNG Sequence</button>
+              <label className="toolbar-inline">FPS <input type="number" min={1} max={60} value={fps} onChange={e => setFps(Math.max(1, Math.min(60, +e.target.value || 1)))} /></label>
+              <label className="toolbar-inline"><input type="checkbox" checked={loop} onChange={e => setLoop(e.target.checked)} /> Loop</label>
+              <label className="toolbar-inline"><input type="checkbox" checked={onion} onChange={e => setOnion(e.target.checked)} /> Onion</label>
+            </>}
+          </div>
+          <div className="toolbar-group">
+            <span className="toolbar-label">VIEW</span>
+            <button onClick={fitCanvas}>Fit</button>
+            <button onClick={() => { setZoom(1); setPan({x:0,y:0}); }}>Reset Zoom</button>
+            <button onClick={() => setRotation(0)}>Reset Rotation</button>
+            <button onClick={() => setZoom(z => Math.min(5, z*1.2))}>Zoom +</button>
+            <button onClick={() => setZoom(z => Math.max(0.2, z/1.2))}>Zoom −</button>
+            <button onClick={() => setColorOpen(true)} className="toolbar-colour" style={{ background: color }} aria-label="Open colour studio" title="Colour Studio" />
+          </div>
+          <span className="toolbar-status">{saveStatus}{dirty ? ' • Unsaved' : ''}</span>
         </div>
         <div className="main-area">
           <div className={`side-panel ${leftOpen ? 'mobile-open' : ''}`}>
