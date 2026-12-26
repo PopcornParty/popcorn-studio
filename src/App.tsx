@@ -971,6 +971,25 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
                 </svg>
               )}
             </div>
+            <div className="ipad-quick-dock" onPointerDown={e => e.stopPropagation()}>
+              <div className="dock-tools">
+                <button className={tool === 'brush' ? 'selected' : ''} onClick={() => setTool('brush')} aria-label="Brush" title="Brush">✎</button>
+                <button className={tool === 'eraser' ? 'selected' : ''} onClick={() => setTool('eraser')} aria-label="Eraser" title="Eraser">⌫</button>
+                <button className={tool === 'picker' ? 'selected' : ''} onClick={() => setTool('picker')} aria-label="Colour picker" title="Colour picker">⌖</button>
+                <span className="dock-divider" />
+                <button onClick={undo} disabled={undoStack.length === 0} aria-label="Undo" title="Undo">↶</button>
+                <button onClick={redo} disabled={redoStack.length === 0} aria-label="Redo" title="Redo">↷</button>
+                <button className="dock-color" onClick={() => setColorOpen(true)} style={{ background: color }} aria-label="Choose colour" title="Choose colour" />
+              </div>
+              <div className="dock-adjust">
+                <label><span>Size</span><input aria-label="Brush size" type="range" min="1" max="200" step="1" value={brushSize} onChange={e => setBrushSize(Number(e.target.value))} /><output>{Math.round(brushSize)}</output></label>
+                <label><span>Opacity</span><input aria-label="Brush opacity" type="range" min="0.05" max="1" step="0.01" value={opacity} onChange={e => setOpacity(Number(e.target.value))} /><output>{Math.round(opacity * 100)}%</output></label>
+              </div>
+              <button className="dock-brushes" onClick={() => setLeftOpen(true)} title={selectedBrush.name}>
+                <span className="brush-preview" style={{ width: Math.max(5, Math.min(28, brushSize * 0.35)), height: Math.max(5, Math.min(28, brushSize * 0.35)), background: color }} />
+                <span>{selectedBrush.name}</span>
+              </button>
+            </div>
           </div>
           <div className={`side-panel right ${rightOpen ? 'mobile-open' : ''}`}>
             <div className="panel-header">Layers <button className="icon-btn" onClick={() => setRightOpen(false)}>X</button></div>
