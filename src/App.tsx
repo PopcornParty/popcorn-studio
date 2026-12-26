@@ -164,7 +164,7 @@ function App() {
       ctx.globalAlpha = 1;
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-  }, [layers]);
+  }, [layers, animMode, onion, frames, currentFrame, onionOpacity]);
   useEffect(() => { composite(); }, [layers, composite]);
   useEffect(() => { if (canvasRef.current && canvasSize.w > 0 && canvasSize.h > 0) composite(); }, [canvasSize, composite]);
   useEffect(() => {
@@ -928,23 +928,34 @@ const filteredBrushes = BRUSHES.filter(b => (category === 'All' || b.category ==
             <div className="panel-header">Brushes <button className="icon-btn" onClick={() => setLeftOpen(false)}>X</button></div>
             <div className="panel-content">
               <input className="search-input" placeholder="Search brushes..." value={brushSearch} onChange={e => setBrushSearch(e.target.value)} style={{ marginBottom: 10, width: '100%' }} />
-              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 10 }}>{CATEGORIES.map(c => <button key={c} className={`preset-btn ${category === c ? 'active' : ''}`} style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => setCategory(c)}>{c}</button>)}</div>
+              <div className="brush-category-list">{CATEGORIES.map(c => <button key={c} className={`brush-category ${category === c ? 'active' : ''}`} onClick={() => setCategory(c)}>{c}</button>)}</div>
+              <div className="brush-section-heading"><strong>{category === 'All' ? 'All brushes' : category}</strong><span>{filteredBrushes.length} tools</span></div>
               {filteredBrushes.map(b => (
                 <div key={b.id} className={`brush-item ${selectedBrush.id === b.id ? 'active' : ''}`} onClick={() => selectBrush(b)}>
                   <canvas width={48} height={24} style={{ borderRadius: 4, background: '#fff', border: '1px solid #444' }} ref={el => {
                     if (!el) return;
                     const c = el.getContext('2d')!;
                     c.clearRect(0,0,48,24);
-                    c.strokeStyle = '#333';
-                    c.lineWidth = Math.max(1, b.size / 8);
-                    c.beginPath();
-                    c.moveTo(4, 12);
-                    c.quadraticCurveTo(24, 4, 44, 12);
-                    c.stroke();
-                    // stamp a few points for type hint
-                    if (b.type === 'particle' || b.type === 'texture') {
-                      for (let i = 0; i < 6; i++) c.fillRect(8 + i*6, 10 + (i%2)*4, 2, 2);
+                    c.fillStyle = '#fff'; c.fillRect(0,0,48,24);
+                    c.strokeStyle = '#292929'; c.fillStyle = '#292929';
+                    c.lineCap = 'round'; c.lineJoin = 'round';
+                    if (b.type === 'spray' || b.type === 'particle' || b.type === 'texture' || b.type === 'comic') {
+                      for (let i = 0; i < 22; i++) { const x = 5 + Math.random()*38, y = 3 + Math.random()*18; c.globalAlpha = .25 + Math.random()*.7; c.beginPath(); c.arc(x,y,b.type === 'spray' ? .7 : 1.1,0,Math.PI*2); c.fill(); }
+                    } else if (b.type === 'flat') {
+                      c.save(); c.translate(24,12); c.rotate(-.2); c.fillRect(-18,-4,36,8); c.restore();
+                    } else if (b.type === 'marker') {
+                      c.globalAlpha = .55; c.lineWidth = 8; c.beginPath(); c.moveTo(5,13); c.lineTo(43,9); c.stroke();
+                    } else if (b.type === 'airbrush' || b.type === 'soft' || b.type === 'watercolor') {
+                      const g = c.createRadialGradient(24,12,1,24,12,17); g.addColorStop(0,'#333'); g.addColorStop(1,'rgba(40,40,40,0)'); c.fillStyle = g; c.beginPath(); c.arc(24,12,17,0,Math.PI*2); c.fill();
+                    } else if (b.type === 'paint' || b.type === 'dry') {
+                      c.lineWidth = 5; c.beginPath(); c.moveTo(5,13); c.lineTo(43,10); c.stroke();
+                      for(let i=0;i<7;i++){ c.globalAlpha=.35; c.lineWidth=1; c.beginPath(); c.moveTo(9+i*5,6); c.lineTo(10+i*5,18); c.stroke(); }
+                    } else {
+                      c.globalAlpha = b.type === 'pencil' || b.type === 'charcoal' ? .65 : 1;
+                      c.lineWidth = Math.max(1.5, Math.min(9,b.size/5));
+                      c.beginPath(); c.moveTo(4, 15); c.quadraticCurveTo(24, 3, 44, 11); c.stroke();
                     }
+                    c.globalAlpha = 1;
                   }} />
                   <div style={{ flex: 1 }}><div style={{ fontSize: 14 }}>{b.name}</div><div style={{ fontSize: 11, color: '#aaa' }}>{b.category} · {b.type}</div></div>
                   {favoriteBrushes.includes(b.id) && <span style={{ color: '#ff6b35' }}>★</span>}
